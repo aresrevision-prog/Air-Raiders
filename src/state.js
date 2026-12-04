@@ -57,7 +57,7 @@ const uid = () => Math.random().toString(36).slice(2, 8);
 // every craft is built from 4 part slots + paint. Parts have levels 1-3 that scale their effect.
 export const PARTS = {
   hull: {
-    light: { name: 'Light frame', hp: -15, speed: 0.1, cost: 120 }, standard: { name: 'Standard hull', hp: 0, speed: 0, cost: 80 },
+    pod: { name: 'Shuttle pod', hp: 10, speed: 0.05, cost: 160 }, light: { name: 'Light frame', hp: -15, speed: 0.1, cost: 120 }, standard: { name: 'Standard hull', hp: 0, speed: 0, cost: 80 },
     heavy: { name: 'Heavy hull', hp: 40, speed: -0.1, cost: 220 }, airship: { name: 'Airship envelope', hp: 20, speed: -0.12, cargo: 1, cost: 200 },
     armoured: { name: 'Armoured hull', hp: 75, speed: -0.18, cost: 340 },
   },
@@ -79,9 +79,9 @@ export const PARTS = {
 export const SLOTS = ['hull', 'engine', 'wings', 'module'];
 export const PAINTS = [0x5fc8ff, 0xf2b84b, 0xa98bff, 0xff6a4d, 0x6dffa0, 0xffffff, 0x2a2f3a, 0xff5fb0, 0xffd24a, 0x3a7a4a];
 export const DEFAULT_PARTS = {
-  scout: { hull: 'light', engine: 'prop', wings: 'long', module: 'scanner' }, cargo: { hull: 'airship', engine: 'prop', wings: 'short', module: 'cargo' },
-  infil: { hull: 'light', engine: 'ion', wings: 'delta', module: 'cloak' }, assault: { hull: 'heavy', engine: 'jet', wings: 'short', module: 'cannon' },
-  support: { hull: 'standard', engine: 'prop', wings: 'standard', module: 'repair' },
+  scout: { hull: 'pod', engine: 'jet', wings: 'short', module: 'scanner' }, cargo: { hull: 'airship', engine: 'prop', wings: 'short', module: 'cargo' },
+  infil: { hull: 'pod', engine: 'ion', wings: 'delta', module: 'cloak' }, assault: { hull: 'heavy', engine: 'jet', wings: 'short', module: 'cannon' },
+  support: { hull: 'pod', engine: 'jet', wings: 'short', module: 'repair' },
   falcon: { hull: 'light', engine: 'twin', wings: 'delta', module: 'cannon' }, atlas: { hull: 'armoured', engine: 'jet', wings: 'short', module: 'cargo' },
   phantom: { hull: 'standard', engine: 'ion', wings: 'delta', module: 'cloak' },
 };
@@ -120,7 +120,7 @@ export const MSHIPS = {
   carrier: { name: 'Carrier', desc: '+1 launch slot', cost: 450 },
   fortress: { name: 'Fortress', desc: '+50 max hull', cost: 400 },
 };
-export const MS_PAINTS = [0xd8dce2, 0x6a7a90, 0x3a4a5e, 0xd8dce2, 0x8a3a2a, 0x2a5a3a, 0x4a3a6a, 0xc89a4a, 0x1e2228];
+export const MS_PAINTS = [0x4a5058, 0xd8dce2, 0x6a7a90, 0x3a4a5e, 0xd8dce2, 0x8a3a2a, 0x2a5a3a, 0x4a3a6a, 0xc89a4a, 0x1e2228];
 export const MS_TRIMS = [0x6ad8ff, 0xffd24a, 0x9ef06c, 0xff5a4a, 0xffffff, 0xb48cff];
 export function setMship(S, key, val) {
   if (key === 'hull') { if (S.mship.hull === val) return 'Already this design'; const e = spend(S, MSHIPS[val].cost); if (e) return e; const was = S.mship.hull; S.mship.hull = val; if (was === 'fortress') S.baseHp = Math.min(S.baseHp, baseMax(S)); log(S, `Mothership rebuilt as a ${MSHIPS[val].name}`, 'good'); return null; }
@@ -251,7 +251,7 @@ export function newState() {
     ],
     defs: Array(8).fill(null), wrecks: [makeWreck(), makeWreck()],
     inv: { fuel: 8 }, heat: 0, boosts: {}, mercs: [mercOffer(), mercOffer(), mercOffer()],
-    feed: [], shield: 50, scrap: 48, mship: { hull: 'cruiser', paint: 0xd8dce2, trim: 0x6ad8ff }, decor: Object.fromEntries(Object.keys(ROOMS).map(k => [k, [null, null, null]])),
+    feed: [], shield: 50, scrap: 48, mship: { hull: 'cruiser', paint: 0x4a5058, trim: 0x6ad8ff }, podMig: true, decor: Object.fromEntries(Object.keys(ROOMS).map(k => [k, [null, null, null]])),
     contracts: CONTRACTS.map(c => ({ id: c.id, done: false })),
   };
 }
@@ -260,8 +260,8 @@ export const CONTRACTS = [
   { id: 'outpost', name: 'The Lost Outpost', desc: 'A signal is coming from a drifting platform beyond the cloud shelf. Scout the structure and salvage what you can.', region: 'ash', def: 1, crates: 3, coins: 200, color: 0x7aa0c8 },
   { id: 'convoy', name: 'Derelict Convoy', desc: 'A wrecked cargo convoy is snagged on a storm island. Its guard drones still work.', region: 'mist', def: 3, crates: 5, coins: 420, color: 0xc89a5a },
 ];
-export function migrate(S) { if (!S.defs) S.defs = Array(8).fill(null); if (!S.wrecks) S.wrecks = [makeWreck(), makeWreck()]; if (!S.inv) S.inv = { fuel: 8 }; if (S.heat == null) S.heat = 0; if (!S.boosts) S.boosts = {}; if (!S.mercs) S.mercs = [mercOffer(), mercOffer(), mercOffer()]; const NM = { pete: ['Rustbucket Crew', 'Loud, sloppy radio — strong signal that leaks landmarks'], bandit: ['Byte Bandits', 'Frequency-hoppers — drifting signal, hide loot, relocate after raids'], grim: ['Grim Syndicate', 'Encrypted, weak signal — hard to trace, fortifies fast'] };
-  S.streamers.forEach(x => { if (NM[x.id]) [x.name, x.pers] = NM[x.id]; if (!x.bearings) x.bearings = []; }); if (!S.mship) S.mship = { hull: 'cruiser', paint: 0x6a7a90, trim: 0xffd24a }; S.fleet.forEach(withParts); if (!S.decor) S.decor = Object.fromEntries(Object.keys(ROOMS).map(k => [k, [null, null, null]])); if (S.shield == null) S.shield = 50; if (S.scrap == null) S.scrap = 48; if (!S.contracts) S.contracts = CONTRACTS.map(c => ({ id: c.id, done: false })); return S; }
+export function migrate(S) { if (!S.podMig) { S.podMig = true; (S.fleet || []).forEach(c => { if (c.parts && (c.parts.hull === 'light' || c.parts.hull === 'standard')) c.parts.hull = 'pod'; }); if (S.mship) S.mship.paint = 0x4a5058; } if (!S.defs) S.defs = Array(8).fill(null); if (!S.wrecks) S.wrecks = [makeWreck(), makeWreck()]; if (!S.inv) S.inv = { fuel: 8 }; if (S.heat == null) S.heat = 0; if (!S.boosts) S.boosts = {}; if (!S.mercs) S.mercs = [mercOffer(), mercOffer(), mercOffer()]; const NM = { pete: ['Rustbucket Crew', 'Loud, sloppy radio — strong signal that leaks landmarks'], bandit: ['Byte Bandits', 'Frequency-hoppers — drifting signal, hide loot, relocate after raids'], grim: ['Grim Syndicate', 'Encrypted, weak signal — hard to trace, fortifies fast'] };
+  S.streamers.forEach(x => { if (NM[x.id]) [x.name, x.pers] = NM[x.id]; if (!x.bearings) x.bearings = []; }); if (!S.mship) S.mship = { hull: 'cruiser', paint: 0x4a5058, trim: 0x6ad8ff }; S.fleet.forEach(withParts); if (!S.decor) S.decor = Object.fromEntries(Object.keys(ROOMS).map(k => [k, [null, null, null]])); if (S.shield == null) S.shield = 50; if (S.scrap == null) S.scrap = 48; if (!S.contracts) S.contracts = CONTRACTS.map(c => ({ id: c.id, done: false })); return S; }
 export const shieldMax = S => 50 + 25 * S.upg.defences + (S.defs || []).reduce((a, k) => a + (k && DEFENCES[k].shield || 0), 0);
 export const craftUpScrap = c => 10 * c.lvl;
 export function contractTarget(S, id) { const c = CONTRACTS.find(x => x.id === id), st = S.contracts.find(x => x.id === id); return st && !st.done ? { ...c, contract: true, value: 0, name: c.name } : null; }

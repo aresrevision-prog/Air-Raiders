@@ -30,6 +30,10 @@ Voxel browser game: one upgradeable **main flying base**, a **small fleet** of s
 8. Guard drones (defence Lv 3+) that patrol, chase and shoot (Rhino can shoot them down); streamers walk a yard routine and run inside on alarm; environment-map reflections; How-to-play card (? button, Esc closes).
 9. Objective tracker (NEXT bar), event feed, radar minimap, damage flash/shake, synth sound effects (toggle), adaptive resolution for Chromebooks, local save.
 
+## v0.9.1: new look from the design art
+- Mothership rebuilt as a gunmetal dreadnought (layered armour, twin bow prongs, lit window rows, stepped bridge, stern engines) to match the official base-ship art.
+- New "Shuttle pod" craft hull (wedge body, big blue canopy, cyan side strips, top radiator fins, yellow lights, twin rear engines); default for Sparrow, Wisp and Mender; existing light/standard hulls migrate to it.
+
 ## v0.9: economy, multiplayer, wrecks, defences
 - **Online crews** (`src/net.js`): Supabase Realtime broadcast + presence on channel `air-raiders:<crew code>` (project `lakjmdyzuqrwcncxybcw`, publishable key only, no tables, nothing stored). Crewmates on the same code see each other walking on deck (10 Hz position sync, name tags) and chat (T to chat). Raids are still solo; progress is still local, so it is not cheat-proof — make it server-authoritative before adding shared loot.
 - **New craft**: Falcon (interceptor, FIRE), Atlas (heavy hauler, 5 cargo), Phantom (stealth bomber: cloak + FIRE).

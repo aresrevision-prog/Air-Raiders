@@ -159,9 +159,15 @@ export function craftMesh(a, paint) {
   else if (P.hull === 'standard') { box(body, 1.1, 0.8, 2.8, 0, 0, 0, col); box(body, 1.12, 0.2, 2.82, 0, -0.3, 0, 0xe8eef4); }
   else if (P.hull === 'heavy') { box(body, 1.6, 1.1, 3.2, 0, 0, 0, col); box(body, 1.7, 0.4, 3.3, 0, 0.6, 0, 0x5a5f66); len = 3.2; wid = 1.6; ht = 1.1; }
   else if (P.hull === 'armoured') { box(body, 1.9, 1.3, 3.4, 0, 0, 0, 0x5a5f66); box(body, 1.7, 1.36, 3.0, 0, 0, 0, col); [-1, 1].forEach(x => box(body, 0.15, 1, 2.6, x, 0, 0, 0x3a3f46)); len = 3.4; wid = 1.9; ht = 1.3; }
+  else if (P.hull === 'pod') { const dk = new THREE.Color(col).multiplyScalar(0.65).getHex(), gr = new THREE.Color(col).lerp(new THREE.Color(0x8a9098), 0.65).getHex();
+    box(body, 1.8, 0.9, 2.4, 0, 0, -0.2, gr); box(body, 1.5, 0.55, 1.1, 0, -0.18, 1.45, gr); box(body, 1.82, 0.12, 0.5, 0, -0.1, 0.6, col); box(body, 1.92, 0.14, 2.5, 0, 0.5, -0.35, dk);
+    const cn = box(body, 1.45, 0.75, 1.5, 0, 0.42, 0.95, 0x8fc8ff, glass); cn.rotation.x = 0.5;
+    [-1, 1].forEach(sg => { box(body, 0.45, 0.62, 2.7, sg * 1.08, -0.1, -0.35, 0x5a6068); box(body, 0.06, 0.32, 1.9, sg * 1.32, -0.1, -0.55, 0x4ad8ff, glow(0x3ad0ff, 3)); box(body, 0.28, 0.14, 0.1, sg * 0.85, -0.22, 2.02, 0xffd24a, glow(0xffc020, 2.5)); box(body, 0.55, 0.55, 0.7, sg * 0.55, 0.02, -1.72, 0x3a3f46); box(body, 0.4, 0.4, 0.1, sg * 0.55, 0.02, -2.08, 0x6ad8ff, glow(0x3ac0ff, 3)); });
+    for (let i = 0; i < 7; i++) { const f = box(body, 0.95, 0.05, 0.42, 0, 0.98 + i * 0.1, -0.85 - i * 0.13, 0xd8dce2); f.rotation.x = -0.6; }
+    len = 2.8; wid = 1.8; ht = 0.9; }
   else if (P.hull === 'airship') { box(body, 2.2, 1.6, 4.4, 0, 1.6, 0, col); box(body, 2.3, 0.3, 4.5, 0, 1.6, 0, 0xa86a2a); box(body, 0.2, 1, 1, 0, 1.6, -2.6, col); box(body, 1.4, 0.8, 2, 0, 0, 0, 0x7a5a3a); [-0.6, 0.6].forEach(x => box(body, 0.1, 0.8, 0.1, x, 0.8, 0.8, 0x333333)); len = 2; wid = 1.4; ht = 0.8; cz = 0.3; cy = 0.2; }
-  box(body, wid * 0.6, 0.45, 0.8, 0, ht / 2 + 0.15 - (P.hull === 'airship' ? 0.35 : 0), len / 2 - 0.6 + cz - 0.5, 0x9fe8ff, glass);
-  if (P.hull !== 'airship') box(body, 0.1, 0.6, 0.5, 0, ht / 2 + 0.25, -len / 2 + 0.25, col);
+  if (P.hull !== 'pod') box(body, wid * 0.6, 0.45, 0.8, 0, ht / 2 + 0.15 - (P.hull === 'airship' ? 0.35 : 0), len / 2 - 0.6 + cz - 0.5, 0x9fe8ff, glass);
+  if (P.hull !== 'airship' && P.hull !== 'pod') box(body, 0.1, 0.6, 0.5, 0, ht / 2 + 0.25, -len / 2 + 0.25, col);
   // wings
   const wc = 0xe8eef4;
   if (P.wings === 'short') box(body, wid + 1.4, 0.14, 0.7, 0, 0, -0.2, wc);
@@ -234,20 +240,31 @@ export function roomScene(room, lvl, decor, extra = {}) {
 export function flyingBase(S, CT) {
   const g = G(), u = S.upg, upd = [];
   // custom-built mothership hull (bow points to -x, thrusters at +x)
-  const ms = S.mship || { hull: 'cruiser', paint: 0x6a7a90, trim: 0xffd24a }, pc = ms.paint, tc = ms.trim;
-  const W = ms.hull === 'carrier' ? 21 : ms.hull === 'fortress' ? 19 : 17, depth = ms.hull === 'fortress' ? 7 : ms.hull === 'carrier' ? 4 : 5;
-  for (let i = 0; i < depth; i++) box(g, 28 - i * 2.6, 1, W - i * (ms.hull === 'carrier' ? 1.6 : 2.4), i * 0.7, -0.5 - i, 0, i % 2 ? pc : new THREE.Color(pc).multiplyScalar(0.85).getHex(), { tex: 'metal' });
-  for (let k = 1; k <= 5; k++) box(g, 1.4, 2 - k * 0.15, Math.max(1.5, W - k * 3.2), -14 - k * 1.25, 0.4 - k * 0.45, 0, pc, { tex: 'metal' });
-  box(g, 1.6, 0.4, 1.6, -21, -1.6, 0, tc, glow(tc, 1.5));
-  for (let x = -12; x <= 12; x += 2) [-1, 1].forEach(sg => box(g, 0.8, 0.5, 0.1, x, -1.2, sg * (W / 2 + 0.02), 0xffe8a0, glow(0xffc850, 1.5)));
-  [-1, 1].forEach(sg => box(g, 28, 0.35, 0.2, 0, -0.2, sg * (W / 2 + 0.05), tc, glow(tc, 0.6)));
-  const stern = [-W / 4, W / 4].concat(ms.hull === 'carrier' ? [0] : []);
-  stern.forEach(z => { box(g, 3, 3, 3.2, 14.6, -1.2, z, 0x4a4f56, { tex: 'metal' }); const th = box(g, 0.4, 2.2, 2.4, 16.3, -1.2, z, 0x6ad8ff, glow(0x3ac0ff, 3.5)); upd.push(t => th.material.emissiveIntensity = 3 + Math.sin(t * 9 + z) * 0.8); });
+  const ms = S.mship || { hull: 'cruiser', paint: 0x4a5058, trim: 0x6ad8ff }, pc = ms.paint, tc = ms.trim;
+  const W = ms.hull === 'carrier' ? 20 : ms.hull === 'fortress' ? 19 : 17, depth = ms.hull === 'fortress' ? 5 : ms.hull === 'carrier' ? 3 : 4;
+  const dark = new THREE.Color(pc).multiplyScalar(0.7).getHex(), lite = new THREE.Color(pc).lerp(new THREE.Color(0xffffff), 0.2).getHex(), win = 0xe8f0a0;
+  // dreadnought hull: layered armour slabs tapering downward
+  for (let i = 0; i < depth; i++) box(g, 30 - i * 1.8, 1.1, W - i * 2.2, 1 + i * 0.4, -0.55 - i * 1.1, 0, i % 2 ? dark : pc, { tex: 'metal' });
+  [-1, 1].forEach(sg => { box(g, 28, 1.6, 0.6, 0.5, -0.9, sg * (W / 2 + 0.2), lite, { tex: 'metal' }); for (let x = -12; x <= 12; x += 3) box(g, 2.2, 0.9, 0.2, x, -1.6, sg * (W / 2 + 0.55), dark, { tex: 'metal' }); });
+  // twin forward prongs at the bow (-x)
+  const pz = W / 2 - 2.6;
+  [-1, 1].forEach(sg => { const z = sg * pz; box(g, 16, 2.6, 4.2, -21, -1.2, z, pc, { tex: 'metal' }); box(g, 14, 1, 3.4, -21.5, 0.5, z, lite, { tex: 'metal' }); box(g, 3, 1.8, 3.2, -29.5, -1.4, z, dark, { tex: 'metal' });
+    for (let x = -27; x <= -15; x += 2.4) box(g, 0.9, 0.35, 0.3, x, -0.6, z + sg * 2.15, win, glow(0xe0e890, 1.6));
+    for (let x = -27; x <= -16; x += 3.5) box(g, 1.2, 0.5, 1.2, x, 1.25, z + (x % 2 ? 0.8 : -0.8), dark, { tex: 'metal' });
+    box(g, 0.5, 0.5, 0.5, -31.1, -1.4, z, tc, glow(tc, 2.5)); });
+  box(g, 6, 1.6, Math.max(1, 2 * pz - 4.2), -14.5, -1.2, 0, dark, { tex: 'metal' });
+  // greebles along the upper hull edges
+  for (let i = 0; i < 26; i++) { const x = -13 + (i * 7.3) % 27, z = (i % 2 ? 1 : -1) * (W / 2 - 0.4); box(g, 0.6 + (i % 3) * 0.4, 0.4 + (i % 2) * 0.3, 0.6, x, -0.1, z * 1.03, i % 4 ? dark : lite, { tex: 'metal' }); }
+  // lit window rows + trim light
+  for (let x = -12; x <= 12; x += 1.6) [-1, 1].forEach(sg => box(g, 0.7, 0.3, 0.1, x, -0.4, sg * (W / 2 + 0.52), win, glow(0xe0e890, 1.4)));
+  [-1, 1].forEach(sg => box(g, 28, 0.15, 0.1, 0.5, 0.15, sg * (W / 2 + 0.52), tc, glow(tc, 0.8)));
+  // stern engines
+  (ms.hull === 'carrier' ? [-W / 3, 0, W / 3] : [-W / 4, W / 4]).forEach(z => { box(g, 4, 3.4, 3.8, 15.8, -1.4, z, dark, { tex: 'metal' }); box(g, 0.6, 3.8, 4.2, 14, -1.4, z, lite, { tex: 'metal' }); const th = box(g, 0.4, 2.6, 3, 17.9, -1.4, z, 0x6ad8ff, glow(0x3ac0ff, 3.5)); upd.push(t => th.material.emissiveIntensity = 3 + Math.sin(t * 9 + z) * 0.8); });
   if (ms.hull === 'fortress') [[-8, -8], [8, -8], [-8, 8], [8, 8]].forEach(([x, z]) => { box(g, 2.4, 4, 2.4, x, 2.5, z * 1.08, pc, { tex: 'metal' }); box(g, 2.8, 0.6, 2.8, x, 4.7, z * 1.08, tc); });
   if (ms.hull === 'carrier') { box(g, 30, 0.3, 4, -1, 1.05, 0, 0x2a2f36, { tex: 'metal' }); for (let x = -14; x <= 12; x += 3) box(g, 1.4, 0.32, 0.25, x, 1.07, 0, 0xffffff); }
-  box(g, 26, 1, 17, 0, 0.5, 0, 0x5a6270, { tex: 'metal' }); box(g, 26, 1.02, 4, 0, 0.5, 2.5, 0x2a303a, { tex: 'metal' }); [0.6, 4.4].forEach(z => box(g, 25, 0.06, 0.12, 0, 1.03, z, tc, glow(tc, 2)));
+  box(g, 26, 1, 17, 0, 0.5, 0, dark, { tex: 'metal' }); box(g, 26, 1.02, 4, 0, 0.5, 2.5, 0x2a303a, { tex: 'metal' }); [0.6, 4.4].forEach(z => box(g, 25, 0.06, 0.12, 0, 1.03, z, tc, glow(tc, 2)));
   // command tower
-  box(g, 4, 6, 4, -9, 4, -4.5, 0xe6eaef, { tex: 'metal' }); box(g, 4.05, 0.15, 4.05, -9, 2.2, -4.5, tc, glow(tc, 1.5)); box(g, 4.4, 1.4, 4.4, -9, 7.6, -4.5, 0x9fe8ff, { transparent: true, opacity: 0.8, emissive: 0x3a9ac0, emissiveIntensity: 0.6 }); box(g, 4.8, 0.5, 4.8, -9, 8.55, -4.5, 0x4a4f56);
+  box(g, 4, 6, 4, -9, 4, -4.5, lite, { tex: 'metal' }); box(g, 5, 2.4, 5, -9, 2.2, -4.5, pc, { tex: 'metal' }); for (let y = 3.6; y <= 6.2; y += 1.3) [-1, 1].forEach(sg => box(g, 3, 0.3, 0.1, -9, y, -4.5 + sg * 2.03, win, glow(0xe0e890, 1.5))); box(g, 0.15, 4, 0.15, -10.4, 10.5, -5.6, 0x9aa0a8); box(g, 0.12, 2.6, 0.12, -7.8, 10, -3.4, 0x9aa0a8); box(g, 4.05, 0.15, 4.05, -9, 2.2, -4.5, tc, glow(tc, 1.5)); box(g, 4.4, 1.4, 4.4, -9, 7.6, -4.5, 0x9fe8ff, { transparent: true, opacity: 0.8, emissive: 0x3a9ac0, emissiveIntensity: 0.6 }); box(g, 4.8, 0.5, 4.8, -9, 8.55, -4.5, 0x4a4f56);
   const beacon = box(g, 0.6, 0.6, 0.6, -9, 9.5, -4.5, 0x7dffb0, glow(0x3aff8a, 3)); upd.push(t => beacon.material.emissiveIntensity = 2 + Math.sin(t * 4) * 1.5);
   // hangar bays
   for (let i = 0; i < 1 + u.hangar; i++) { const x = -3 + i * 4.4; box(g, 4, 4, 5, x, 3, -5.8, 0x6a7280); box(g, 3.2, 3, 0.2, x, 2.5, -3.25, 0x2a2f36); box(g, 3.2, 0.2, 0.22, x, 3.9, -3.25, 0xffc94a, glow(0xffb020, 1.4)); }
