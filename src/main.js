@@ -1,6 +1,9 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
-import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
+import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
+import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import './style.css';
 import * as R from './state.js';
 import * as V from './scene.js';
@@ -50,8 +53,13 @@ renderer.setPixelRatio(Math.min(devicePixelRatio, 1.75));
 renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.05;
 renderer.outputColorSpace = THREE.SRGBColorSpace;
-const ENV = new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment(), 0.04).texture;
-const withEnv = sc => { sc.environment = ENV; sc.environmentIntensity = 0.35; return sc; };
+// image-based lighting from the sky itself (realistic reflections on metal and glass)
+const ENV = (() => { const sc = new THREE.Scene(); sc.add(V.makeSky(0x2a64b0, 0xc4d8e8, new THREE.Vector3(0.55, 0.7, 0.35))); const lo = new THREE.Mesh(new THREE.PlaneGeometry(2000, 2000), new THREE.MeshBasicMaterial({ color: 0x8a9aa8 })); lo.rotation.x = -Math.PI / 2; lo.position.y = -120; sc.add(lo); return new THREE.PMREMGenerator(renderer).fromScene(sc, 0.02).texture; })();
+const withEnv = sc => { sc.environment = ENV; sc.environmentIntensity = 0.55; return sc; };
+// subtle bloom on lights/engines (auto-disabled on slow devices)
+const composer = new EffectComposer(renderer), rpass = new RenderPass(new THREE.Scene(), new THREE.PerspectiveCamera());
+composer.addPass(rpass); composer.addPass(new UnrealBloomPass(new THREE.Vector2(512, 512), 0.3, 0.45, 0.9)); composer.addPass(new OutputPass());
+let useBloom = true;
 
 // tiny synth sound effects (WebAudio, no files)
 let AC = null, soundOn = (() => { try { return localStorage.getItem('bw-sound') !== '0'; } catch (e) { return true; } })();
@@ -763,13 +771,14 @@ addEventListener('blur', () => Object.keys(keys).forEach(k => keys[k] = false));
 // ---------------- loop ----------------
 function resize() {
   const v = $('#view'), w = v.clientWidth, h = v.clientHeight; if (!w || !h) return;
-  renderer.setSize(w, h, false); const c = cur(); c.cam.aspect = w / h; c.cam.updateProjectionMatrix();
+  renderer.setSize(w, h, false); composer.setPixelRatio(renderer.getPixelRatio()); composer.setSize(w, h); const c = cur(); c.cam.aspect = w / h; c.cam.updateProjectionMatrix();
 }
 new ResizeObserver(resize).observe($('#view'));
 const clock = new THREE.Clock(); let T = 0;
 // adaptive resolution: drop pixel ratio on slow devices (Chromebooks), raise it back when smooth
 let pAcc = 0, pN = 0, pr = renderer.getPixelRatio();
 function perf(dt) { pAcc += dt; pN++; if (pAcc < 2) return; const fps = pN / pAcc; pAcc = pN = 0;
+  if (fps < 26 && pr <= 0.85) useBloom = false; else if (fps > 50) useBloom = true;
   const np = fps < 32 ? Math.max(0.6, pr - 0.25) : fps > 55 ? Math.min(Math.min(devicePixelRatio, 1.75), pr + 0.25) : pr;
   if (np !== pr) { pr = np; renderer.setPixelRatio(pr); resize(); } }
 canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); toast('Graphics context lost — reload the page', true); });
@@ -784,7 +793,7 @@ function tick() {
   else if (mode === 'interior' && inner) { inner.userData.update(T, dt); updWalk(dt); }
   else if (mode === 'build' && inner) { icontrols.update(); inner.userData.update(T, dt); }
   const c = cur(); V.animateTagged(c.scene, T, dt);
-  renderer.render(c.scene, c.cam);
+  if (useBloom) { rpass.scene = c.scene; rpass.camera = c.cam; composer.render(); } else renderer.render(c.scene, c.cam);
   
 }
 (function bindWalkTouch() {

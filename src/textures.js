@@ -1,33 +1,41 @@
-// BLOCKWARS AI — procedural pixel-art block textures + matching normal maps (no image files)
+// Air Raiders — procedural high-res surface textures + normal maps (no image files)
 import * as THREE from 'three';
 
-const N = 32;
+const N = 128;
 let seed = 1337; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
 const clamp = v => Math.max(0, Math.min(1, v));
-
-// each pattern fills value (brightness 0..1) and height (0..1) arrays
+// tileable value noise with octaves
+function noiseField(oct = 4, base = 4) {
+  const f = new Float32Array(N * N);
+  for (let o = 0; o < oct; o++) {
+    const g = base << o, grid = Array.from({ length: g * g }, rnd), amp = 1 / (1 << o);
+    for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+      const gx = x / N * g, gy = y / N * g, x0 = Math.floor(gx), y0 = Math.floor(gy), tx = gx - x0, ty = gy - y0, sx = tx * tx * (3 - 2 * tx), sy = ty * ty * (3 - 2 * ty);
+      const v = (i, j) => grid[((j % g) * g) + (i % g)];
+      const a = v(x0, y0) + (v(x0 + 1, y0) - v(x0, y0)) * sx, b = v(x0, y0 + 1) + (v(x0 + 1, y0 + 1) - v(x0, y0 + 1)) * sx;
+      f[y * N + x] += (a + (b - a) * sy) * amp;
+    }
+  }
+  let mn = 1e9, mx = -1e9; f.forEach(v => { mn = Math.min(mn, v); mx = Math.max(mx, v); }); for (let i = 0; i < f.length; i++) f[i] = (f[i] - mn) / (mx - mn);
+  return f;
+}
 const P = {
-  grass(v, h) { for (let i = 0; i < N * N; i++) { const r = rnd(); v[i] = 0.78 + r * 0.2; h[i] = r * 0.5; }
-    for (let k = 0; k < 90; k++) { const x = rnd() * N | 0, y = rnd() * N | 0, l = 1 + (rnd() * 3 | 0); for (let j = 0; j < l; j++) { const i = ((y + j) % N) * N + x; v[i] = 0.62 + rnd() * 0.1; h[i] = 0.9; } }
-    for (let k = 0; k < 14; k++) { const i = (rnd() * N * N) | 0; v[i] = 1; h[i] = 1; } },
-  dirt(v, h) { for (let i = 0; i < N * N; i++) { const r = rnd(); v[i] = 0.7 + r * 0.22; h[i] = r * 0.4; }
-    for (let k = 0; k < 16; k++) { const x = rnd() * N | 0, y = rnd() * N | 0, b = 0.9 + rnd() * 0.1; for (let dy = 0; dy < 2; dy++) for (let dx = 0; dx < 2; dx++) { const i = ((y + dy) % N) * N + (x + dx) % N; v[i] = b; h[i] = 1; } } },
-  stone(v, h) { const pts = Array.from({ length: 9 }, () => [rnd() * N, rnd() * N, 0.78 + rnd() * 0.18]);
-    for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) { let d1 = 1e9, d2 = 1e9, c = 0;
-      pts.forEach(([px, py, b]) => { for (const ox of [-N, 0, N]) for (const oy of [-N, 0, N]) { const d = (x - px - ox) ** 2 + (y - py - oy) ** 2; if (d < d1) { d2 = d1; d1 = d; c = b; } else if (d < d2) d2 = d; } });
-      const edge = Math.sqrt(d2) - Math.sqrt(d1), i = y * N + x; v[i] = edge < 1.3 ? 0.52 : c + (rnd() - 0.5) * 0.06; h[i] = edge < 1.3 ? 0 : clamp(0.5 + edge * 0.08); } },
-  planks(v, h) { for (let y = 0; y < N; y++) { const board = y >> 3, by = y & 7, shade = [0.88, 0.8, 0.92, 0.84][board];
-    for (let x = 0; x < N; x++) { const i = y * N + x, grain = Math.sin((x + board * 9) * 0.55 + Math.sin(y * 0.9) * 1.5) * 0.04;
-      v[i] = by === 7 ? 0.5 : shade + grain + (rnd() - 0.5) * 0.04; h[i] = by === 7 ? 0 : 0.7 + grain * 3; }
-    if ((y & 7) === 3) [3 + (y >> 3) * 7 % 26, 28 - (y >> 3) * 5 % 20].forEach(x => { v[y * N + x] = 0.45; h[y * N + x] = 1; }); } },
-  metal(v, h) { for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) { const i = y * N + x, e = x === 0 || y === 0 ? 1 : x === N - 1 || y === N - 1 ? -1 : 0;
-      v[i] = 0.8 + Math.sin(y * 2.7) * 0.015 + (rnd() - 0.5) * 0.05 + e * 0.08; h[i] = e === 1 ? 1 : e === -1 ? 0 : 0.5; }
-    [[4, 4], [27, 4], [4, 27], [27, 27]].forEach(([x, y]) => { for (const [dx, dy] of [[0, 0], [1, 0], [0, 1], [1, 1]]) { const i = (y + dy) * N + x + dx; v[i] = dx + dy === 0 ? 1 : 0.62; h[i] = 1; } }); },
-  brick(v, h) { for (let y = 0; y < N; y++) { const row = y >> 3, off = row % 2 ? 8 : 0;
-    for (let x = 0; x < N; x++) { const i = y * N + x, mortar = (y & 7) === 7 || ((x + off) & 15) === 15; v[i] = mortar ? 0.95 : 0.75 + (rnd() - 0.5) * 0.1 + (((x + off) >> 4) % 2) * 0.05; h[i] = mortar ? 0 : 0.8; } } },
-  leaves(v, h) { for (let i = 0; i < N * N; i++) { const r = rnd(); v[i] = r < 0.12 ? 0.45 : 0.72 + r * 0.28; h[i] = r < 0.12 ? 0 : r; } },
-  sand(v, h) { for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) { const i = y * N + x, rip = Math.sin(y * 0.8 + Math.sin(x * 0.35) * 1.4); v[i] = 0.86 + rip * 0.04 + (rnd() - 0.5) * 0.08; h[i] = 0.5 + rip * 0.3; } },
-  snow(v, h) { for (let i = 0; i < N * N; i++) { const r = rnd(); v[i] = 0.92 + r * 0.08; h[i] = r * 0.3; } for (let k = 0; k < 20; k++) { const i = rnd() * N * N | 0; v[i] = 0.84; h[i] = 0; } },
+  metal(v, h) { const n = noiseField(5, 4), g = noiseField(3, 2), P2 = 64;
+    for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) { const i = y * N + x, px = x % P2, py = y % P2, seam = px < 2 || py < 2, edge = px < 4 || py < 4 || px > P2 - 3 || py > P2 - 3;
+      v[i] = seam ? 0.42 : 0.74 + n[i] * 0.1 - g[i] * 0.12 + (edge ? 0.05 : 0) + Math.sin(y * 1.7) * 0.008; h[i] = seam ? 0 : edge ? 0.75 : 0.6 + n[i] * 0.06; }
+    for (const [rx, ry] of [[8, 8], [56, 8], [8, 56], [56, 56]]) for (const ox of [0, 64]) for (const oy of [0, 64]) for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) if (dx * dx + dy * dy <= 4) { const i = (ry + oy + dy) * N + rx + ox + dx; v[i] = 0.86 - (dx + dy) * 0.03; h[i] = 1; } },
+  stone(v, h) { const n = noiseField(6, 3), c = noiseField(2, 6);
+    for (let i = 0; i < N * N; i++) { const crack = Math.abs(c[i] - 0.5) < 0.02; v[i] = 0.55 + n[i] * 0.38 - (crack ? 0.25 : 0); h[i] = crack ? 0 : n[i]; } },
+  grass(v, h) { const n = noiseField(6, 4), b = noiseField(2, 8);
+    for (let i = 0; i < N * N; i++) { const r = rnd(); v[i] = 0.62 + n[i] * 0.3 + (r < 0.06 ? 0.1 : 0) - b[i] * 0.08; h[i] = n[i] * 0.6 + r * 0.4; } },
+  dirt(v, h) { const n = noiseField(6, 4); for (let i = 0; i < N * N; i++) { const r = rnd(); v[i] = 0.58 + n[i] * 0.32 + (r < 0.03 ? 0.15 : 0); h[i] = n[i] * 0.7 + (r < 0.03 ? 0.3 : 0); } },
+  sand(v, h) { const n = noiseField(5, 3); for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) { const i = y * N + x, rip = Math.sin((y + n[i] * 22) * 0.35); v[i] = 0.82 + rip * 0.04 + (rnd() - 0.5) * 0.08; h[i] = 0.5 + rip * 0.25; } },
+  snow(v, h) { const n = noiseField(5, 3); for (let i = 0; i < N * N; i++) { v[i] = 0.9 + n[i] * 0.1; h[i] = n[i] * 0.5; } },
+  planks(v, h) { const n = noiseField(4, 4); for (let y = 0; y < N; y++) { const board = y >> 5, by = y & 31;
+    for (let x = 0; x < N; x++) { const i = y * N + x, grain = Math.sin((x + board * 37) * 0.18 + n[i] * 6) * 0.05; v[i] = by > 29 ? 0.45 : 0.72 + board % 2 * 0.06 + grain + n[i] * 0.08; h[i] = by > 29 ? 0 : 0.7 + grain * 2; } } },
+  brick(v, h) { const n = noiseField(5, 4); for (let y = 0; y < N; y++) { const row = y >> 4, off = row % 2 ? 16 : 0;
+    for (let x = 0; x < N; x++) { const i = y * N + x, mortar = (y & 15) > 13 || ((x + off) & 31) > 29; v[i] = mortar ? 0.92 : 0.66 + n[i] * 0.22; h[i] = mortar ? 0 : 0.8; } } },
+  leaves(v, h) { const n = noiseField(6, 6); for (let i = 0; i < N * N; i++) { v[i] = 0.5 + n[i] * 0.45; h[i] = n[i]; } },
 };
 
 function build(kind) {
@@ -37,19 +45,18 @@ function build(kind) {
   const H = (x, y) => h[((y + N) % N) * N + ((x + N) % N)];
   for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
     const i = y * N + x, g = Math.round(clamp(v[i]) * 255); ci.data.set([g, g, g, 255], i * 4);
-    const dx = (H(x - 1, y) - H(x + 1, y)) * 2.2, dy = (H(x, y - 1) - H(x, y + 1)) * 2.2, l = Math.hypot(dx, dy, 1);
+    const dx = (H(x - 1, y) - H(x + 1, y)) * 3, dy = (H(x, y - 1) - H(x, y + 1)) * 3, l = Math.hypot(dx, dy, 1);
     ni.data.set([(dx / l * 0.5 + 0.5) * 255, (-dy / l * 0.5 + 0.5) * 255, (1 / l * 0.5 + 0.5) * 255, 255], i * 4);
   }
   cg.putImageData(ci, 0, 0); ng.putImageData(ni, 0, 0);
   const t = new THREE.CanvasTexture(col), n = new THREE.CanvasTexture(nrm);
-  [t, n].forEach(x => { x.magFilter = THREE.NearestFilter; x.minFilter = THREE.NearestMipmapLinearFilter; x.wrapS = x.wrapT = THREE.RepeatWrapping; x.anisotropy = 4; });
+  [t, n].forEach(x => { x.wrapS = x.wrapT = THREE.RepeatWrapping; x.anisotropy = 8; x.generateMipmaps = true; x.minFilter = THREE.LinearMipmapLinearFilter; x.magFilter = THREE.LinearFilter; });
   t.colorSpace = THREE.SRGBColorSpace;
   return { map: t, normalMap: n };
 }
 const cache = {};
 export const blockTex = kind => cache[kind] || (cache[kind] = build(kind));
 
-// pick a texture family from a block colour
 export function classify(hex) {
   const c = new THREE.Color(hex), hsl = {}; c.getHSL(hsl); const { h, s, l } = hsl, deg = h * 360;
   if (s < 0.13) return l > 0.82 ? 'snow' : l < 0.42 ? 'metal' : 'stone';
@@ -60,10 +67,18 @@ export function classify(hex) {
   return 'metal';
 }
 
-// animated water normal map
 export function waterNormal() {
   const S = 128, cv = document.createElement('canvas'); cv.width = cv.height = S; const g = cv.getContext('2d'), im = g.createImageData(S, S);
   const hgt = (x, y) => Math.sin(x / S * Math.PI * 8) * 0.5 + Math.sin((x + y) / S * Math.PI * 6) * 0.35 + Math.sin((y * 1.7 - x) / S * Math.PI * 4) * 0.4 + Math.sin(y / S * Math.PI * 14) * 0.15;
   for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) { const dx = hgt(x - 1, y) - hgt(x + 1, y), dy = hgt(x, y - 1) - hgt(x, y + 1), l = Math.hypot(dx, dy, 0.35); im.data.set([(dx / l * 0.5 + 0.5) * 255, (dy / l * 0.5 + 0.5) * 255, (0.35 / l * 0.5 + 0.5) * 255, 255], (y * S + x) * 4); }
   g.putImageData(im, 0, 0); const t = new THREE.CanvasTexture(cv); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(40, 40); return t;
+}
+
+// soft cloud puff sprite texture
+let puff = null;
+export function cloudPuff() {
+  if (puff) return puff; const S = 128, c = document.createElement('canvas'); c.width = c.height = S; const g = c.getContext('2d');
+  for (let k = 0; k < 9; k++) { const x = S / 2 + (Math.random() - 0.5) * S * 0.35, y = S / 2 + (Math.random() - 0.5) * S * 0.25, r = S * (0.22 + Math.random() * 0.18);
+    const gr = g.createRadialGradient(x, y, 0, x, y, r); gr.addColorStop(0, 'rgba(255,255,255,0.55)'); gr.addColorStop(0.6, 'rgba(250,252,255,0.25)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = gr; g.fillRect(0, 0, S, S); }
+  puff = new THREE.CanvasTexture(c); puff.colorSpace = THREE.SRGBColorSpace; return puff;
 }

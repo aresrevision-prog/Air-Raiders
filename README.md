@@ -30,6 +30,11 @@ Voxel browser game: one upgradeable **main flying base**, a **small fleet** of s
 8. Guard drones (defence Lv 3+) that patrol, chase and shoot (Rhino can shoot them down); streamers walk a yard routine and run inside on alarm; environment-map reflections; How-to-play card (? button, Esc closes).
 9. Objective tracker (NEXT bar), event feed, radar minimap, damage flash/shake, synth sound effects (toggle), adaptive resolution for Chromebooks, local save.
 
+## v0.11: realism pass
+- Smooth natural floating islands (polar-grid terrain with vertex colours + detail textures, jagged rocky undersides) replace voxel terrain; `heightAt` is continuous.
+- 128px procedural textures with smooth filtering + normal maps (metal panels with seams/rivets, stone, grass, dirt, sand, snow).
+- Soft sprite clouds and a cloud sea; sky-based image lighting for reflections; subtle bloom (EffectComposer, auto-off on slow devices).
+
 ## v0.10: crew characters + organised deck
 - Player and rival crews are realistic rigged humans (the Frontlines model + idle/walk/run, `public/models/`, `src/crew.js`) in an arena jumpsuit of your chosen colour (Crew board) with Frontlines-style tactical gear: chest rig, back plate, jetpack, belt, gloves, knee pads, boots, headset, glowing wrist comm. Falls back to block avatars if the model fails to load.
 - Deck reorganised into zones with floor markings: COMMAND (Radio, Map, Helm), CREW (Crew board, Hire hall, Crew link), OPERATIONS (Hatch, Hangar, Launch, Upgrade), FLIGHT LINE (two neat rows of pads), TRADE (Sky Market, Black Market). Defences moved to hull-flank hardpoints. Cabins in a row, vault and crane moved.
