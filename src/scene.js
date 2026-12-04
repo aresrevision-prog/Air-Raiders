@@ -8,9 +8,15 @@ const GEO = new THREE.BoxGeometry(1, 1, 1);
 const geoCache = new Map();
 // box geometry whose UVs repeat once per world unit, so textures never stretch
 function geo(w, h, d) {
-  const k = [w, h, d].map(v => Math.round(v * 20)).join(); let g = geoCache.get(k); if (g) return g;
-  g = new THREE.BoxGeometry(1, 1, 1); const uv = g.attributes.uv, dims = [[d, h], [d, h], [w, d], [w, d], [w, h], [w, h]];
-  for (let f = 0; f < 6; f++) for (let j = 0; j < 4; j++) { const i = f * 4 + j; uv.setXY(i, uv.getX(i) * Math.max(0.25, dims[f][0]), uv.getY(i) * Math.max(0.25, dims[f][1])); }
+  // bevelled box at real size; UVs repeat once per world unit so textures never stretch
+  const k = [w, h, d].map(v => Math.round(v * 40)).join(); let g = geoCache.get(k); if (g) return g;
+  const r = Math.min(0.09, Math.min(w, h, d) * 0.2), sg = r > 0.012 ? 2 : 1;
+  g = new THREE.BoxGeometry(w, h, d, sg, sg, sg);
+  if (sg > 1) { const p = g.attributes.position, v = new THREE.Vector3(), c = new THREE.Vector3(), hx = w / 2 - r, hy = h / 2 - r, hz = d / 2 - r, cl = (x, a) => Math.max(-a, Math.min(a, x));
+    for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i); c.set(cl(v.x, hx), cl(v.y, hy), cl(v.z, hz)); const n = v.clone().sub(c); if (n.lengthSq() > 1e-9) v.copy(c).addScaledVector(n.normalize(), r); p.setXYZ(i, v.x, v.y, v.z); }
+    g.computeVertexNormals(); }
+  const uv = g.attributes.uv, dims = [[d, h], [d, h], [w, d], [w, d], [w, h], [w, h]], per = (sg + 1) * (sg + 1);
+  for (let f = 0; f < 6; f++) for (let j = 0; j < per; j++) { const i = f * per + j; uv.setXY(i, uv.getX(i) * Math.max(0.25, dims[f][0]), uv.getY(i) * Math.max(0.25, dims[f][1])); }
   geoCache.set(k, g); return g;
 }
 const mats = new Map();
@@ -25,10 +31,26 @@ export function mat(c, o = {}) {
   return mats.get(k);
 }
 export function box(p, w, h, d, x, y, z, c, o) {
-  const m = new THREE.Mesh(o && o.noTex ? GEO : geo(w, h, d), mat(c, o)); m.scale.set(w, h, d); m.position.set(x, y, z);
+  const m = new THREE.Mesh(geo(w, h, d), mat(c, o)); m.position.set(x, y, z);
   m.castShadow = m.receiveShadow = !(o && o.transparent); p.add(m); return m;
 }
 const glow = (c, i = 1.6) => ({ emissive: c, emissiveIntensity: i });
+// cylinder helper: axis 'x' | 'y' | 'z'
+export function cyl(p, rt, rb, len, x, y, z, c, o, axis = 'y', seg = 20) {
+  const g = new THREE.CylinderGeometry(rt, rb, len, seg); if (axis === 'x') g.rotateZ(Math.PI / 2); if (axis === 'z') g.rotateX(Math.PI / 2);
+  const m = new THREE.Mesh(g, mat(c, o)); m.position.set(x, y, z); m.castShadow = m.receiveShadow = !(o && o.transparent); p.add(m); return m;
+}
+// engine nozzle pointing along -x (mothership) or -z (craft)
+function nozzle(p, r, x, y, z, axis, glowC = 0x3ac0ff) {
+  const sgn = -1, L = r * 1.6, ax = axis;
+  const o = ax === 'x' ? [x, y, z] : [x, y, z];
+  cyl(p, r * 0.92, r * 1.08, L, o[0], o[1], o[2], 0x3a3f46, { tex: 'metal' }, ax, 24);
+  const off = (L / 2 + 0.02) * sgn, gp = ax === 'x' ? [x + off, y, z] : [x, y, z + off];
+  cyl(p, r * 0.78, r * 0.78, 0.06, gp[0], gp[1], gp[2], 0x9fe8ff, { ...glow(glowC, 3.5), noTex: true }, ax, 24);
+  const rp = ax === 'x' ? [x + off * 0.6, y, z] : [x, y, z + off * 0.6];
+  cyl(p, r * 1.1, r * 1.1, L * 0.18, rp[0], rp[1], rp[2], 0x2a2f36, { tex: 'metal' }, ax, 24);
+}
+export { nozzle };
 const G = () => new THREE.Group();
 
 // ---------- environment ----------
@@ -158,7 +180,7 @@ export function craftMesh(a, paint) {
   const g = G(), body = G(); g.add(body); const spin = [], upd = [];
   const glass = { transparent: true, opacity: 0.85, roughness: 0.1, metalness: 0.3, emissive: 0x2a6a8a, emissiveIntensity: 0.4, noTex: true };
   const prop = (x, y, z, s = 1.6, axis = 'z') => { const p = G(); p.position.set(x, y, z); box(p, s, 0.18, 0.12, 0, 0, 0, 0x2a2a2a); box(p, 0.18, s, 0.12, 0, 0, 0, 0x2a2a2a); if (axis === 'y') p.rotation.x = Math.PI / 2; p.userData.axis = axis; spin.push(p); body.add(p); };
-  const jet = (x, y, z, c = 0x6ad8ff, s = 0.45) => { box(body, s + 0.2, s + 0.2, 0.6, x, y, z + 0.25, 0x4a4f56); box(body, s, s, 0.3, x, y, z - 0.1, c, glow(c, 3)); };
+  const jet = (x, y, z, c = 0x6ad8ff, s = 0.45) => { const ng = G(); ng.position.set(x, y, z + 0.2); ng.rotation.y = Math.PI; nozzle(ng, s * 0.62, 0, 0, 0, 'z', c); body.add(ng); };
   // hull
   let len = 2.8, wid = 1.1, ht = 0.8, cz = 0.5, cy = 0.5;
   if (P.hull === 'light') { box(body, 0.7, 0.55, 2.6, 0, 0, 0, col); len = 2.6; wid = 0.7; ht = 0.55; }
@@ -168,7 +190,7 @@ export function craftMesh(a, paint) {
   else if (P.hull === 'pod') { const dk = new THREE.Color(col).multiplyScalar(0.65).getHex(), gr = new THREE.Color(col).lerp(new THREE.Color(0x8a9098), 0.65).getHex();
     box(body, 1.8, 0.9, 2.4, 0, 0, -0.2, gr); box(body, 1.5, 0.55, 1.1, 0, -0.18, 1.45, gr); box(body, 1.82, 0.12, 0.5, 0, -0.1, 0.6, col); box(body, 1.92, 0.14, 2.5, 0, 0.5, -0.35, dk);
     const cn = box(body, 1.45, 0.75, 1.5, 0, 0.42, 0.95, 0x8fc8ff, glass); cn.rotation.x = 0.5;
-    [-1, 1].forEach(sg => { box(body, 0.45, 0.62, 2.7, sg * 1.08, -0.1, -0.35, 0x5a6068); box(body, 0.06, 0.32, 1.9, sg * 1.32, -0.1, -0.55, 0x4ad8ff, glow(0x3ad0ff, 3)); box(body, 0.28, 0.14, 0.1, sg * 0.85, -0.22, 2.02, 0xffd24a, glow(0xffc020, 2.5)); box(body, 0.55, 0.55, 0.7, sg * 0.55, 0.02, -1.72, 0x3a3f46); box(body, 0.4, 0.4, 0.1, sg * 0.55, 0.02, -2.08, 0x6ad8ff, glow(0x3ac0ff, 3)); });
+    [-1, 1].forEach(sg => { box(body, 0.45, 0.62, 2.7, sg * 1.08, -0.1, -0.35, 0x5a6068); box(body, 0.06, 0.32, 1.9, sg * 1.32, -0.1, -0.55, 0x4ad8ff, glow(0x3ad0ff, 3)); box(body, 0.28, 0.14, 0.1, sg * 0.85, -0.22, 2.02, 0xffd24a, glow(0xffc020, 2.5)); jet(sg * 0.55, 0.02, -1.75, 0x6ad8ff, 0.55); });
     for (let i = 0; i < 7; i++) { const f = box(body, 0.95, 0.05, 0.42, 0, 0.98 + i * 0.1, -0.85 - i * 0.13, 0xd8dce2); f.rotation.x = -0.6; }
     len = 2.8; wid = 1.8; ht = 0.9; }
   else if (P.hull === 'airship') { const gr = new THREE.Color(col).lerp(new THREE.Color(0x8a9098), 0.6).getHex(); box(body, 2.2, 1.6, 4.4, 0, 1.6, 0, gr, { tex: 'metal' }); box(body, 2.3, 0.3, 4.5, 0, 1.6, 0, 0x3a4250, { tex: 'metal' }); [-1, 1].forEach(sg => box(body, 0.06, 0.25, 3.6, sg * 1.13, 1.6, 0, 0x4ad8ff, glow(0x3ad0ff, 2.5))); box(body, 0.2, 1, 1, 0, 1.6, -2.6, col); box(body, 1.4, 0.8, 2, 0, 0, 0, 0x4a5058, { tex: 'metal' }); [-0.6, 0.6].forEach(x => box(body, 0.1, 0.8, 0.1, x, 0.8, 0.8, 0x333333)); len = 2; wid = 1.4; ht = 0.8; cz = 0.3; cy = 0.2; }
@@ -265,7 +287,10 @@ export function flyingBase(S, CT) {
   for (let x = -12; x <= 12; x += 1.6) [-1, 1].forEach(sg => box(g, 0.7, 0.3, 0.1, x, -0.4, sg * (W / 2 + 0.52), win, glow(0xe0e890, 1.4)));
   [-1, 1].forEach(sg => box(g, 28, 0.15, 0.1, 0.5, 0.15, sg * (W / 2 + 0.52), tc, glow(tc, 0.8)));
   // stern engines
-  (ms.hull === 'carrier' ? [-W / 3, 0, W / 3] : [-W / 4, W / 4]).forEach(z => { box(g, 4, 3.4, 3.8, 15.8, -1.4, z, dark, { tex: 'metal' }); box(g, 0.6, 3.8, 4.2, 14, -1.4, z, lite, { tex: 'metal' }); const th = box(g, 0.4, 2.6, 3, 17.9, -1.4, z, 0x6ad8ff, glow(0x3ac0ff, 3.5)); upd.push(t => th.material.emissiveIntensity = 3 + Math.sin(t * 9 + z) * 0.8); });
+  (ms.hull === 'carrier' ? [-W / 3, 0, W / 3] : [-W / 4, W / 4]).forEach(z => { box(g, 3.6, 3.6, 4, 15.4, -1.4, z, dark, { tex: 'metal' }); box(g, 0.6, 4, 4.4, 13.6, -1.4, z, lite, { tex: 'metal' });
+    const ng = G(); ng.position.set(18.6, -1.4, z); ng.rotation.z = Math.PI; nozzle(ng, 1.45, 0, 0, 0, 'x'); g.add(ng); [-1, 1].forEach(sg => { const sm = G(); sm.position.set(17.6, -1.4 + sg * 2.2, z); sm.rotation.z = Math.PI; nozzle(sm, 0.45, 0, 0, 0, 'x'); g.add(sm); }); });
+  // sensor masts + comm arrays on the bow prongs
+  [-1, 1].forEach(sg => { const z = sg * (W / 2 - 2.6); cyl(g, 0.08, 0.12, 3.2, -24, 2.2, z, 0x9aa0a8, { tex: 'metal' }); cyl(g, 0.5, 0.5, 0.12, -24, 3.6, z, 0xd8dce2, { tex: 'metal' }, 'z'); box(g, 0.25, 0.25, 0.25, -24, 3.95, z, 0xff3a3a, glow(0xff2a1a, 3)); });
   if (ms.hull === 'fortress') [[-8, -8], [8, -8], [-8, 8], [8, 8]].forEach(([x, z]) => { box(g, 2.4, 4, 2.4, x, 2.5, z * 1.08, pc, { tex: 'metal' }); box(g, 2.8, 0.6, 2.8, x, 4.7, z * 1.08, tc); });
   if (ms.hull === 'carrier') { box(g, 30, 0.3, 4, -1, 1.05, 0, 0x2a2f36, { tex: 'metal' }); for (let x = -14; x <= 12; x += 3) box(g, 1.4, 0.32, 0.25, x, 1.07, 0, 0xffffff); }
   box(g, 26, 1, 17, 0, 0.5, 0, dark, { tex: 'metal' }); box(g, 26, 1.02, 4, 0, 0.5, 2.5, 0x2a303a, { tex: 'metal' }); [0.6, 4.4].forEach(z => box(g, 25, 0.06, 0.12, 0, 1.03, z, tc, glow(tc, 2)));
@@ -343,13 +368,51 @@ export function marketIsland(black) {
 
 // ---------- streamer base (raid target) ----------
 export function streamerHouse(color, def) {
-  const g = G();
-  box(g, 9, 0.6, 9, 0, 0.3, 0, 0x6a6560);
-  box(g, 7, 4, 6, 0, 2.6, 0, 0xd8d0c0); box(g, 7.4, 0.6, 6.4, 0, 4.9, 0, color); box(g, 5, 1.6, 4, 0, 6, 0, 0xd8d0c0); box(g, 5.4, 0.5, 4.4, 0, 7, 0, color);
-  box(g, 1.6, 2.4, 0.2, 0, 1.8, 3.05, 0x5a3a24);
-  const screen = box(g, 2.6, 1.4, 0.1, 2, 3, 3.05, 0x8a2aff, glow(color, 2)); screen.userData.pulse = true;
-  for (let i = 0; i < def; i++) { const a = i / Math.max(1, def) * Math.PI * 2; box(g, 1, 1.5 + def * 0.3, 1, Math.cos(a) * 5.5, 1, Math.sin(a) * 5.5, 0x7a7f88); }
+  // rival crew sky outpost: layered habitat, lit windows, accent trim, comms dish, floodlights, cargo and a landing pad
+  const g = G(), wall = 0xc4c9d0, trimG = glow(color, 0.9), win = { ...glow(0x6ac8ff, 1.6), noTex: true };
+  cyl(g, 5.6, 6.1, 0.6, 0, 0.3, 0, 0x6a6e74, { tex: 'stone' }, 'y', 10);
+  box(g, 7, 3.6, 6, 0, 2.4, 0, wall, { tex: 'metal' }); box(g, 7.12, 0.22, 6.12, 0, 4.1, 0, color, trimG); box(g, 7.2, 0.35, 6.2, 0, 4.4, 0, 0x3a4048, { tex: 'metal' });
+  for (let i = 0; i < 4; i++) { box(g, 1.1, 0.8, 0.08, -2.4 + i * 1.6 + (i > 1 ? 0.6 : 0), 2.9, 3.03, 0xbfe8ff, win); box(g, 1.1, 0.8, 0.08, -2.4 + i * 1.6, 2.9, -3.03, 0xbfe8ff, win); }
+  [-1, 1].forEach(sg => { for (let i = 0; i < 3; i++) box(g, 0.08, 0.8, 1, sg * 3.53, 2.9, -1.8 + i * 1.8, 0xbfe8ff, win); });
+  box(g, 1.6, 2.5, 0.16, -0.4, 1.85, 3.04, 0x2a2f36, { tex: 'metal' }); box(g, 1.9, 0.12, 0.2, -0.4, 3.15, 3.05, color, trimG);
+  box(g, 4.4, 2.4, 3.8, -0.9, 5.8, -0.5, 0xb4bac2, { tex: 'metal' }); box(g, 4.52, 0.18, 3.92, -0.9, 7.0, -0.5, color, trimG); box(g, 4.6, 0.3, 4.0, -0.9, 7.25, -0.5, 0x3a4048, { tex: 'metal' });
+  for (let i = 0; i < 3; i++) box(g, 0.9, 0.6, 0.08, -2.3 + i * 1.4, 6, 1.43, 0xbfe8ff, win);
+  const screen = box(g, 2.2, 1.2, 0.08, 2.1, 6, 1.43, 0x8a2aff, glow(color, 2)); screen.userData.pulse = true;
+  // comms dish
+  const dish = G(); dish.position.set(2.2, 7.4, -1.6); cyl(dish, 0.12, 0.16, 1.6, 0, 0.8, 0, 0x9aa0a8, { tex: 'metal' }); const d = cyl(dish, 1.1, 0.25, 0.35, 0, 1.8, 0, 0xe0e4ea, { tex: 'metal' }, 'y', 24); d.rotation.x = 0.7; box(dish, 0.18, 0.18, 0.18, 0, 2.2, 0.35, 0xff3a2a, glow(0xff2a1a, 3)); dish.userData.spinY = 0.6; g.add(dish);
+  // floodlights
+  [[-4.6, 3.6], [4.6, 3.6]].forEach(([x, z]) => { cyl(g, 0.1, 0.14, 3.6, x, 2.1, z, 0x5a5f66, { tex: 'metal' }); box(g, 0.7, 0.4, 0.4, x, 4, z, 0x3a4048); box(g, 0.55, 0.3, 0.08, x, 4, z + 0.22, 0xfff4c0, glow(0xffe080, 3)); });
+  // cargo containers + landing pad
+  [[3.6, 0.5, 4.3, 0], [4.6, 0.5, 4.3, 0.2], [4.1, 1.5, 4.3, -0.1]].forEach(([x, y, z, r]) => { const c = box(g, 1, 1, 1.6, x, y + 0.6, z, 0x5a6270, { tex: 'metal' }); c.rotation.y = r; box(g, 1.02, 0.12, 1.62, x, y + 0.65, z, color, trimG).rotation.y = r; });
+  cyl(g, 2.4, 2.4, 0.12, -4.4, 0.66, -4.2, 0x2a2f36, { tex: 'metal' }, 'y', 24); cyl(g, 1.9, 1.9, 0.13, -4.4, 0.67, -4.2, 0xffd24a, { ...glow(0xffb020, 0.8), noTex: true }, 'y', 24); cyl(g, 1.7, 1.7, 0.14, -4.4, 0.68, -4.2, 0x2a2f36, { tex: 'metal' }, 'y', 24);
+  // defensive barrier segments (more with higher defence)
+  for (let i = 0; i < def * 2; i++) { const a = i / Math.max(1, def * 2) * Math.PI * 2 + 0.4, b = box(g, 2.2, 1.2 + def * 0.15, 0.5, Math.cos(a) * 7.2, 0.9, Math.sin(a) * 7.2, 0x6a7078, { tex: 'metal' }); b.rotation.y = -a + Math.PI / 2; box(g, 2.22, 0.12, 0.52, Math.cos(a) * 7.2, 1.5 + def * 0.075, Math.sin(a) * 7.2, color, trimG).rotation.y = -a + Math.PI / 2; }
   return g;
+}
+
+// ---------- defence bots ----------
+export function turretMesh() {
+  const g = G(), head = G();
+  cyl(g, 0.95, 1.2, 1.8, 0, 0.9, 0, 0x3a4048, { tex: 'metal' }, 'y', 16); cyl(g, 1.22, 1.22, 0.12, 0, 0.3, 0, 0xff3a2a, { ...glow(0xff2010, 1.2), noTex: true }, 'y', 24); cyl(g, 1.05, 1.05, 0.25, 0, 1.9, 0, 0x5a6270, { tex: 'metal' }, 'y', 24);
+  head.position.y = 2.6; const dome = new THREE.Mesh(new THREE.SphereGeometry(0.95, 24, 12, 0, Math.PI * 2, 0, Math.PI / 2), mat(0x6a7280, { tex: 'metal' })); dome.castShadow = true; dome.position.y = -0.55; head.add(dome);
+  box(head, 1.4, 0.4, 1.2, 0, -0.45, 0, 0x4a5260, { tex: 'metal' });
+  [-0.28, 0.28].forEach(x => { cyl(head, 0.1, 0.12, 1.8, x, -0.1, 1.2, 0x1a1c20, { tex: 'metal' }, 'z', 12); cyl(head, 0.15, 0.15, 0.25, x, -0.1, 2.05, 0x2a2d32, { tex: 'metal' }, 'z', 12); });
+  const eye = cyl(head, 0.2, 0.2, 0.08, 0, 0.12, 0.9, 0xff3a2a, { emissive: 0xff2010, emissiveIntensity: 2, noTex: true }, 'z', 16);
+  g.add(head); return { g, head, eye };
+}
+export function droneMesh(color = 0xff3a5a) {
+  const g = G(), body = G(); g.add(body); const rot = [];
+  const core = new THREE.Mesh(new THREE.SphereGeometry(0.55, 24, 16), mat(0x3a4048, { tex: 'metal' })); core.scale.set(1, 0.7, 1.15); core.castShadow = true; body.add(core);
+  box(body, 0.9, 0.12, 1.1, 0, 0.32, 0, 0x5a6270, { tex: 'metal' });
+  cyl(body, 0.2, 0.2, 0.1, 0, 0.02, 0.62, color, { emissive: color, emissiveIntensity: 3, noTex: true }, 'z', 16);
+  for (let i = 0; i < 4; i++) { const a = Math.PI / 4 + i * Math.PI / 2, ax = Math.cos(a) * 0.95, az = Math.sin(a) * 0.95;
+    const arm = box(body, 1.1, 0.1, 0.16, ax / 2, 0.1, az / 2, 0x2a2f36, { tex: 'metal' }); arm.rotation.y = -a;
+    cyl(body, 0.12, 0.12, 0.25, ax, 0.15, az, 0x2a2f36, { tex: 'metal' }); cyl(body, 0.42, 0.42, 0.02, ax, 0.3, az, 0x9aa0a8, { transparent: true, opacity: 0.25, noTex: true });
+    const p = G(); p.position.set(ax, 0.3, az); box(p, 0.8, 0.03, 0.1, 0, 0, 0, 0x1a1a1a); box(p, 0.1, 0.03, 0.8, 0, 0, 0, 0x1a1a1a); body.add(p); rot.push(p);
+    box(body, 0.08, 0.08, 0.08, ax * 1.2, 0.12, az * 1.2, i < 2 ? 0x3aff6a : 0xff3a3a, glow(i < 2 ? 0x3aff6a : 0xff3a3a, 3)); }
+  cyl(body, 0.12, 0.12, 0.6, 0, -0.42, 0.25, 0x1a1c20, { tex: 'metal' }, 'z', 10);
+  g.userData.update = (t, dt) => { rot.forEach(p => p.rotation.y += dt * 40); body.position.y = Math.sin(t * 3 + g.id) * 0.12; };
+  g.scale.setScalar(1.3); return g;
 }
 
 // ---------- particles ----------

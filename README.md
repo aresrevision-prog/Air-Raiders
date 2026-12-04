@@ -30,6 +30,12 @@ Voxel browser game: one upgradeable **main flying base**, a **small fleet** of s
 8. Guard drones (defence Lv 3+) that patrol, chase and shoot (Rhino can shoot them down); streamers walk a yard routine and run inside on alarm; environment-map reflections; How-to-play card (? button, Esc closes).
 9. Objective tracker (NEXT bar), event feed, radar minimap, damage flash/shake, synth sound effects (toggle), adaptive resolution for Chromebooks, local save.
 
+## v0.12: quality pass on ships, houses, bots
+- All blocks are now bevelled real-size geometry (no more sharp cubes); new `cyl()` + `nozzle()` helpers.
+- Mothership: round main + auxiliary engine nozzles with glowing cores, sensor masts on the bow prongs. Craft jets are real nozzles.
+- Rival bases are sky outposts: layered habitat, lit windows, accent trim, rotating comms dish, floodlights, cargo containers, landing pad, barrier segments per defence level.
+- Bots: domed twin-barrel turrets (`turretMesh`) and quad-rotor drones with spinning props, sensor eye and gun pod (`droneMesh`; yellow for wreck scavengers).
+
 ## v0.11: realism pass
 - Smooth natural floating islands (polar-grid terrain with vertex colours + detail textures, jagged rocky undersides) replace voxel terrain; `heightAt` is continuous.
 - 128px procedural textures with smooth filtering + normal maps (metal panels with seams/rivets, stone, grass, dirt, sand, snow).

@@ -180,7 +180,7 @@ function startRaid() {
   const turrets = []; const nT = s.wreck ? 0 : Math.min(10, s.def * 2);
   for (let i = 0; i < nT; i++) {
     const a = i / nT * Math.PI * 2 + 0.2, r = 17 + (i % 2) * 11, x = Math.cos(a) * r, z = Math.sin(a) * r, g = new THREE.Group();
-    V.box(g, 1.6, 2.4, 1.6, 0, 1.2, 0, 0x4a4f56); const head = new THREE.Group(); head.position.y = 2.9; V.box(head, 1.3, 1, 1.3, 0, 0, 0, 0x6a7078); V.box(head, 0.3, 0.3, 1.8, 0, 0, 1, 0x1a1a1a); const eye = V.box(head, 0.5, 0.3, 0.1, 0, 0.2, 0.66, 0xff3a2a, { emissive: 0xff2010, emissiveIntensity: 2, noTex: true }); g.add(head);
+    const TM = V.turretMesh(), head = TM.head, eye = TM.eye; g.add(TM.g);
     g.position.set(x, H(x, z), z); scene.add(g);
     let ring = null; if (mods.showRange) { ring = new THREE.Mesh(new THREE.RingGeometry(17.6 * mods.detect, 18 * mods.detect, 48), new THREE.MeshBasicMaterial({ color: 0xff5040, transparent: true, opacity: 0.45, side: THREE.DoubleSide, depthWrite: false })); ring.rotation.x = -Math.PI / 2; ring.position.set(x, g.position.y + 0.3, z); scene.add(ring); }
     turrets.push({ g, head, eye, ring, hp: 3 - (plan.approach === 'assault' ? 1 : 0), cd: 1 + Math.random() * 2, alive: true, distracted: mods.distract && i % 2 === 0 });
@@ -192,7 +192,7 @@ function startRaid() {
     const spot = new THREE.Mesh(new THREE.CircleGeometry(4.5, 24), new THREE.MeshBasicMaterial({ color: 0xfff2a0, transparent: true, opacity: 0.3, depthWrite: false })); spot.rotation.x = -Math.PI / 2; scene.add(spot);
     lights.push({ lamp: new THREE.Vector3(tx, ty + 9.4, tz), a: Math.random() * 6, cone, spot, p: new THREE.Vector3() });
   }
-  const drones = []; for (let i = 0; i < (s.wreck ? s.def + 1 : Math.max(0, s.def - 2)); i++) { const m = V.craftMesh('infil', 0xff3a5a); m.scale.setScalar(0.8); scene.add(m); drones.push({ m, a: i * 2.2, hp: 2, alive: true, cd: 2, pos: new THREE.Vector3(14, 12, 0) }); }
+  const drones = []; for (let i = 0; i < (s.wreck ? s.def + 1 : Math.max(0, s.def - 2)); i++) { const m = V.droneMesh(s.wreck ? 0xffb020 : 0xff3a5a); scene.add(m); drones.push({ m, a: i * 2.2, hp: 2, alive: true, cd: 2, pos: new THREE.Vector3(14, 12, 0) }); }
   const home = V.flyingBase(S, CT); home.scale.setScalar(0.7); home.rotation.y = -Math.PI / 2; home.position.set(0, 30, 230); scene.add(home);
   const ring = new THREE.Mesh(new THREE.TorusGeometry(5.5, 0.35, 10, 40), new THREE.MeshStandardMaterial({ color: 0x7dffb0, emissive: 0x3aff8a, emissiveIntensity: 2 })); ring.position.set(0, 13, 112); scene.add(ring);
   const fleet = plan.crafts.map((id, i) => { const c = S.fleet.find(f => f.id === id), m = V.craftMesh(c); scene.add(m); return { c, m, hp: c.hp, max: R.craftMax(c), alive: true, off: new THREE.Vector3(...FORM[i]), pos: new THREE.Vector3(0, 30, 225).add(new THREE.Vector3(...FORM[i])) }; });
