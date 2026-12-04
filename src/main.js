@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
+import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import './style.css';
 import * as R from './state.js';
 import * as V from './scene.js';
@@ -20,7 +21,7 @@ $('#app').innerHTML = `
 <header class="top">
   <div class="brand"><div class="mark">B</div><div><h1>BLOCKWARS AI</h1><small>SKY RAIDERS · SEASON 01</small></div></div>
   <div class="stats" id="stats"></div>
-  <div class="tags"><span class="tag">Local save</span><span class="tag">AI streamers simulated</span><button id="snd" class="ghost"></button><button id="reset" class="ghost">Reset</button></div>
+  <div class="tags"><span class="tag">Local save</span><span class="tag">AI streamers simulated</span><button id="snd" class="ghost"></button><button id="help" class="ghost">?</button><button id="reset" class="ghost">Reset</button></div>
 </header>
 <div id="view">
   <canvas id="c"></canvas>
@@ -38,6 +39,8 @@ renderer.setPixelRatio(Math.min(devicePixelRatio, 1.75));
 renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.05;
 renderer.outputColorSpace = THREE.SRGBColorSpace;
+const ENV = new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment(), 0.04).texture;
+const withEnv = sc => { sc.environment = ENV; sc.environmentIntensity = 0.35; return sc; };
 
 // tiny synth sound effects (WebAudio, no files)
 let AC = null, soundOn = (() => { try { return localStorage.getItem('bw-sound') !== '0'; } catch (e) { return true; } })();
@@ -50,7 +53,7 @@ function sfx(kind) {
 function toast(msg, bad) { const t = $('#toast'); t.textContent = msg; t.className = 'show' + (bad ? ' bad' : ''); clearTimeout(toast.h); toast.h = setTimeout(() => t.className = '', 2200); }
 
 // ---------------- base scene ----------------
-const base = { scene: V.makeWorld({ seaY: -45, fogNear: 90, fogFar: 460, shadow: 24 }), cam: new THREE.PerspectiveCamera(48, 1, 0.5, 1200) };
+const base = { scene: withEnv(V.makeWorld({ seaY: -45, fogNear: 90, fogFar: 460, shadow: 24 })), cam: new THREE.PerspectiveCamera(48, 1, 0.5, 1200) };
 base.cam.position.set(30, 17, 30);
 const controls = new OrbitControls(base.cam, canvas);
 Object.assign(controls, { enableDamping: true, autoRotate: true, autoRotateSpeed: 0.45, minDistance: 18, maxDistance: 70, maxPolarAngle: Math.PI * 0.62, enablePan: false });
@@ -76,7 +79,7 @@ function stream(s) {
   const fog = { Easy: [45, 150], Medium: [26, 100], Hard: [14, 62] }[s.diff];
   const warm = reg.id === 'ash', cold = reg.id === 'frost';
   const scene = V.makeWorld({ fogNear: fog[0], fogFar: fog[1], shadow: 32, seaY: 0.3, top: warm ? 0x5a4a52 : cold ? 0x8ab8e8 : 0x3f86d8, bottom: warm ? 0xb09080 : cold ? 0xe8f0fa : 0xcbe6ff });
-  const isl = V.island(24, V.PALETTES[reg.id], hashN(s.id + reg.id)); scene.add(isl);
+  withEnv(scene); const isl = V.island(24, V.PALETTES[reg.id], hashN(s.id + reg.id)); scene.add(isl);
   const clickables = [], sparks = [];
   reg.marks.forEach((k, i) => {
     const a = i / 3 * Math.PI * 2 + 0.5, x = Math.cos(a) * 14, z = Math.sin(a) * 14;
@@ -140,7 +143,7 @@ const keys = {}, joy = { x: 0, y: 0, id: null };
 const FORM = [[0, 0, 0], [-4, 0.5, 3.5], [4, 0.5, 3.5], [-8, 1, 7], [8, 1, 7]];
 function startRaid() {
   const s = S.streamers.find(x => x.id === plan.target), reg = R.region(s.region), mods = R.raidMods(S, plan.crafts, plan.approach);
-  const scene = V.makeWorld({ shadow: 44, fogNear: 100, fogFar: 420 }), fx = V.particles(scene);
+  const scene = withEnv(V.makeWorld({ shadow: 44, fogNear: 100, fogFar: 420 })), fx = V.particles(scene);
   const isl = V.island(30, V.PALETTES[reg.id], hashN(s.id + reg.id) + 11); scene.add(isl); const H = (x, z) => isl.userData.heightAt(x, z);
   reg.marks.forEach((k, i) => { const a = i / 3 * Math.PI * 2 + 0.9, x = Math.cos(a) * 23, z = Math.sin(a) * 23; const L = V.landmark(k); L.position.set(x, H(x, z), z); L.rotation.y = -a - Math.PI / 2; scene.add(L); });
   const h0 = H(0, 0), house = V.streamerHouse(s.color, s.def); house.position.y = h0; scene.add(house);
@@ -164,12 +167,13 @@ function startRaid() {
     const spot = new THREE.Mesh(new THREE.CircleGeometry(4.5, 24), new THREE.MeshBasicMaterial({ color: 0xfff2a0, transparent: true, opacity: 0.3, depthWrite: false })); spot.rotation.x = -Math.PI / 2; scene.add(spot);
     lights.push({ lamp: new THREE.Vector3(tx, ty + 9.4, tz), a: Math.random() * 6, cone, spot, p: new THREE.Vector3() });
   }
+  const drones = []; for (let i = 0; i < Math.max(0, s.def - 2); i++) { const m = V.craftMesh('infil', 0xff3a5a); m.scale.setScalar(0.8); scene.add(m); drones.push({ m, a: i * 2.2, hp: 2, alive: true, cd: 2, pos: new THREE.Vector3(14, 12, 0) }); }
   const home = V.flyingBase(S, CT); home.scale.setScalar(0.7); home.position.set(0, 30, 175); scene.add(home);
   const ring = new THREE.Mesh(new THREE.TorusGeometry(5.5, 0.35, 10, 40), new THREE.MeshStandardMaterial({ color: 0x7dffb0, emissive: 0x3aff8a, emissiveIntensity: 2 })); ring.position.set(0, 13, 62); scene.add(ring);
   const fleet = plan.crafts.map((id, i) => { const c = S.fleet.find(f => f.id === id), m = V.craftMesh(c.type, CT[c.type].color); scene.add(m); return { c, m, hp: c.hp, max: R.craftMax(c), alive: true, off: new THREE.Vector3(...FORM[i]), pos: new THREE.Vector3(0, 30, 172).add(new THREE.Vector3(...FORM[i])) }; });
   const rope = new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3()]), new THREE.LineBasicMaterial({ color: 0xffe08a })); rope.visible = false; scene.add(rope);
   const cam = new THREE.PerspectiveCamera(58, 1, 0.5, 1200); cam.position.set(14, 40, 200);
-  raid = { s, mods, scene, fx, H, house, avatar, crates, turrets, lights, home, ring, fleet, rope, cam, phase: 'travel', t: 0, time: mods.time, alarm: 0, alarmed: false, carried: 0, winch: 0, bolts: [], lead: new THREE.Vector3(0, 30, 172), vel: new THREE.Vector3(), visited: false, fireCd: 0 };
+  raid = { s, mods, drones, wander: new THREE.Vector3(3, 0, 6), scene, fx, H, house, avatar, crates, turrets, lights, home, ring, fleet, rope, cam, phase: 'travel', t: 0, time: mods.time, alarm: 0, alarmed: false, carried: 0, winch: 0, bolts: [], lead: new THREE.Vector3(0, 30, 172), vel: new THREE.Vector3(), visited: false, fireCd: 0 };
   setMode('raid'); renderRaidUI(); sfx('launch'); toast(`Fleet launched from the flying base → ${s.name}`);
 }
 const leadCraft = () => raid.fleet.find(f => f.alive);
@@ -190,7 +194,7 @@ function hitCraft(f, dmg) {
 }
 function updRaid(dt) {
   const r = raid; if (!r) return; r.t += dt; const t = T;
-  r.scene.userData.update(t, dt); r.fx.update(dt); r.home.userData.update(t, dt); r.avatar.userData.anim(t * (r.alarmed ? 2 : 0.6));
+  r.scene.userData.update(t, dt); r.fx.update(dt); r.home.userData.update(t, dt); r.avatar.userData.anim(t * (r.alarmed ? 2 : 1));
   r.ring.rotation.y += dt; r.ring.material.emissiveIntensity = 1.5 + Math.sin(t * 4);
   r.crates.forEach((c, i) => { if (!c.taken) c.g.children[1].material.emissiveIntensity = 1 + Math.sin(t * 3 + i) * 0.6; });
   const lead = leadCraft();
@@ -242,11 +246,23 @@ function updRaid(dt) {
       tu.head.lookAt(tgt.m.position); tu.eye.material.emissiveIntensity = 3; r.alarm += dt * 9 * r.mods.alarmGain;
       tu.cd -= dt; if (tu.cd <= 0) { tu.cd = 1.7 / (1 + 0.2 * r.s.def) * (r.alarmed ? 0.55 : 1) * (plan.approach === 'assault' ? 0.8 : 1); bolt(tp, tgt.m.position.clone().addScaledVector(r.vel, 0.35), 0xff4030, false, 30); }
     });
+    // guard drones (simulated streamer security)
+    r.drones.forEach(d => {
+      if (!d.alive) { d.m.position.y = Math.max(-2, d.m.position.y - dt * 8); d.m.rotation.z += dt * 4; return; }
+      const dl = d.pos.distanceTo(r.lead), chase = dl < (r.alarmed ? 26 : 15) * r.mods.detect;
+      const goal = chase ? r.lead.clone().add(new THREE.Vector3(Math.sin(t + d.a) * 4, 1.5, Math.cos(t + d.a) * 4)) : new THREE.Vector3(Math.cos(t * 0.4 + d.a) * 15, 12, Math.sin(t * 0.4 + d.a) * 15);
+      d.pos.lerp(goal, Math.min(1, dt * (chase ? 0.9 : 0.6))); d.m.position.copy(d.pos); d.m.lookAt(chase ? r.lead : goal); d.m.userData.update(t, dt);
+      if (chase) { r.alarm += dt * 5 * r.mods.alarmGain; d.cd -= dt; if (d.cd <= 0 && dl < 18) { d.cd = r.alarmed ? 1.1 : 1.8; bolt(d.pos, lead.m.position.clone(), 0xff3a5a, false, 28); } }
+    });
+    // streamer avatar routine: wanders the yard, runs inside on alarm
+    if (r.alarmed) r.wander.set(0, 0, 2.5); else if (Math.random() < dt * 0.4) r.wander.set((Math.random() - 0.5) * 16, 0, (Math.random() - 0.5) * 16);
+    { const av = r.avatar, dx = r.wander.x - av.position.x, dz = r.wander.z - av.position.z, dd = Math.hypot(dx, dz); if (dd > 0.3) { const sp = (r.alarmed ? 6 : 2) * dt / dd; av.position.x += dx * sp; av.position.z += dz * sp; av.rotation.y = Math.atan2(dx, dz); } av.position.y = r.H(av.position.x, av.position.z) + 0.02; }
     // player fire
     r.fireCd -= dt;
     if (r.mods.canFire && (keys.KeyF || keys.fire) && r.fireCd <= 0) {
-      let tg = null, bd = 28; r.turrets.forEach(tu => { if (!tu.alive) return; const d = tu.g.position.distanceTo(lead.m.position); if (d < bd) { bd = d; tg = tu; } });
-      if (tg) { bolt(lead.m.position, tg.g.position.clone().setY(tg.g.position.y + 2.9), 0x6ad8ff, true, 45); r.fireCd = 0.3; r.alarm += 2; sfx('fire'); tg.targeted = true; }
+      let tg = null, bd = 28, tp = null; r.turrets.forEach(tu => { if (!tu.alive) return; const d = tu.g.position.distanceTo(lead.m.position); if (d < bd) { bd = d; tg = tu; tp = tu.g.position.clone().setY(tu.g.position.y + 2.9); } });
+      r.drones.forEach(d => { if (!d.alive) return; const dd = d.pos.distanceTo(lead.m.position) - 6; if (dd < bd) { bd = dd; tg = d; tp = d.pos.clone(); } });
+      if (tg) { bolt(lead.m.position, tp, 0x6ad8ff, true, 45); r.fireCd = 0.3; r.alarm += 2; sfx('fire'); tg.targeted = true; }
     }
     // support regen
     if (r.mods.regen) { const hurt = alive.filter(f => f.hp < f.max).sort((a, b) => a.hp / a.max - b.hp / b.max)[0]; if (hurt) hurt.hp = Math.min(hurt.max, hurt.hp + r.mods.regen * dt); }
@@ -262,6 +278,7 @@ function updRaid(dt) {
   // bolts
   for (let i = r.bolts.length - 1; i >= 0; i--) {
     const b = r.bolts[i]; b.life -= dt; b.m.position.addScaledVector(b.v, dt); let hit = false;
+    if (b.mine) r.drones.forEach(d => { if (!hit && d.alive && b.m.position.distanceTo(d.pos) < 1.8) { hit = true; d.hp--; r.fx.burst(d.pos, 0x6ad8ff, 8); if (d.hp <= 0) { d.alive = false; r.fx.burst(d.pos, 0xff8a30, 24, 10, 0.4); toast('Guard drone down'); } } });
     if (b.mine) r.turrets.forEach(tu => { if (!hit && tu.alive && b.m.position.distanceTo(tu.g.position.clone().setY(tu.g.position.y + 2)) < 2) { hit = true; tu.hp--; r.fx.burst(b.m.position, 0x6ad8ff, 8); if (tu.hp <= 0) { tu.alive = false; r.fx.burst(tu.g.position.clone().setY(tu.g.position.y + 2), 0xff8a30, 30, 12, 0.5); tu.g.rotation.z = 1.2; tu.g.position.y -= 1; if (tu.ring) tu.ring.visible = false; toast('Turret destroyed'); } } });
     else if (r.phase === 'raid') r.fleet.forEach(f => { if (!hit && f.alive && b.m.position.distanceTo(f.m.position) < 1.5) { hit = true; hitCraft(f, 8 + 3 * r.s.def); } });
     if (hit || b.life <= 0) { r.scene.remove(b.m); r.bolts.splice(i, 1); }
@@ -304,6 +321,7 @@ function drawRadar() {
   r.crates.forEach(c => { if (c.taken) return; const [x, y] = P(c.g.position.x, c.g.position.z); g.fillStyle = '#ffd24a'; g.fillRect(x - 2.5, y - 2.5, 5, 5); });
   r.turrets.forEach(t => { if (!t.alive) return; const [x, y] = P(t.g.position.x, t.g.position.z); g.fillStyle = '#ff4a3a'; g.beginPath(); g.arc(x, y, 2.5, 0, 7); g.fill(); });
   r.lights.forEach(L => { const [x, y] = P(L.p.x, L.p.z); g.strokeStyle = '#fff2a088'; g.beginPath(); g.arc(x, y, 4.8 * k, 0, 7); g.stroke(); });
+  r.drones.forEach(d => { if (!d.alive) return; const [x, y] = P(d.pos.x, d.pos.z); g.fillStyle = '#ff3a9a'; g.fillRect(x - 3, y - 1, 6, 2); g.fillRect(x - 1, y - 3, 2, 6); });
   const [rx, ry] = P(r.ring.position.x, r.ring.position.z); g.strokeStyle = '#7dffb0'; g.lineWidth = 2; g.beginPath(); g.arc(rx, ry, 5, 0, 7); g.stroke(); g.lineWidth = 1;
   const [lx, ly] = P(r.lead.x, r.lead.z); g.fillStyle = '#6ad8ff'; g.beginPath(); g.moveTo(lx, ly - 5); g.lineTo(lx - 4, ly + 4); g.lineTo(lx + 4, ly + 4); g.fill();
 }
@@ -326,7 +344,7 @@ function showModal(html) { $('#modal').innerHTML = `<div class="card">${html}</d
 
 // ---------------- modes ----------------
 function setMode(m) {
-  mode = m; controls.enabled = m === 'base';
+  mode = m; controls.enabled = m === 'base'; if (m === 'raid') $('#modal').className = 'hide';
   $('#streamUI').className = m === 'stream' ? '' : 'hide'; $('#raidUI').className = m === 'raid' ? '' : 'hide';
   $('#panel').classList.toggle('dimmed', m === 'raid'); $('#feed').classList.toggle('hide', m !== 'base');
   if (m !== 'raid' && raid) { raid.scene.traverse(o => o.isInstancedMesh && o.dispose()); raid = null; }
@@ -414,7 +432,7 @@ function tabRaid() {
   return `<h2>Raid Planning</h2>
   ${!located.length ? '<div class="card"><b>No targets located yet.</b><small>Watch streams → record ≥2 landmark clues → pin the region on the Map.</small><button data-a="tab" data-x="streams">Go to Streams</button></div>' : `
   <h3>1 · Target</h3><div class="chips">${located.map(x => `<button class="chipbtn ${x.id === plan.target ? 'sel' : ''}" data-a="target" data-x="${x.id}">${esc(x.name)}</button>`).join('')}</div>
-  <div class="card"><div class="kv"><span>Location</span><b>${R.region(s.region).name}</b></div><div class="kv"><span>Defences</span><b>Lv ${s.def} · ${Math.min(10, s.def * 2)} turrets${s.def > 1 ? ` · ${s.def - 1} searchlight${s.def > 2 ? 's' : ''}` : ''}</b></div>
+  <div class="card"><div class="kv"><span>Location</span><b>${R.region(s.region).name}</b></div><div class="kv"><span>Defences</span><b>Lv ${s.def} · ${Math.min(10, s.def * 2)} turrets${s.def > 1 ? ` · ${s.def - 1} searchlight${s.def > 2 ? 's' : ''}` : ''}${s.def > 2 ? ` · ${s.def - 2} drone${s.def > 3 ? 's' : ''}` : ''}</b></div>
     <div class="kv"><span>Loot</span><b>${s.crates} crates × ~${s.value}🪙</b></div>${S.upg.nav >= 2 ? `<div class="kv"><span>Alert</span><b>${['Calm', 'Wary', 'Suspicious', 'Paranoid'][s.alert]}</b></div>` : ''}</div>
   <h3>2 · Fleet (${plan.crafts.length}/${R.launchSlots(S)} slots · cargo ${cap})</h3>
   ${S.fleet.map(c => { const on = plan.crafts.includes(c.id), dis = c.hp <= 0; return `<label class="pick ${on ? 'on' : ''} ${dis ? 'off' : ''}"><input type="checkbox" data-a="pickCraft" data-x="${c.id}" ${on ? 'checked' : ''} ${dis ? 'disabled' : ''}>
@@ -444,6 +462,7 @@ const ACTIONS = {
   approach: x => { plan.approach = x; },
   launch: () => { if (!plan.target || !plan.crafts.length) return 'Choose a target and craft'; startRaid(); },
   rest: () => { S.day++; S.streamers.forEach(x => { if (x.crates < x.maxCrates) x.crates++; x.alert = Math.max(0, x.alert - 1); }); S.fleet.forEach(f => { if (f.hp > 0) f.hp = Math.min(R.craftMax(f), f.hp + 10 + 5 * S.upg.workshop); }); R.log(S, `Day ${S.day}: the crew rested. Streamers restocked their vaults.`); },
+  closeModal: () => { $('#modal').className = 'hide'; },
   abort: () => endRaid(false, 'Raid aborted — fleet retreated'),
   home: () => { $('#modal').className = 'hide'; setMode('base'); tab = 'hangar'; },
 };
@@ -469,6 +488,15 @@ document.addEventListener('change', e => {
 });
 const sndBtn = $('#snd'); const sndLbl = () => sndBtn.textContent = soundOn ? '🔊' : '🔇'; sndLbl();
 sndBtn.onclick = () => { soundOn = !soundOn; try { localStorage.setItem('bw-sound', soundOn ? '1' : '0'); } catch (e) { /* */ } sndLbl(); sfx('click'); };
+const HELP = `<h2 class="ok">HOW TO PLAY</h2><ol class="help">
+  <li><b>Streams</b> — watch a fictional AI streamer and click landmarks in the background to record clues.</li>
+  <li><b>Map</b> — compare clues with the landmark atlas and tap the region where their base must be.</li>
+  <li><b>Raid</b> — pick craft, crew and an approach, then launch your fleet from the flying base.</li>
+  <li><b>Fly</b> — WASD / joystick. Hold <b>SPACE</b> over glowing crates to winch loot. Avoid turrets, searchlights and drones. Escape through the <b style="color:#7dffb0">green ring</b>.</li>
+  <li><b>Upgrade</b> — spend loot on your base, fleet and crew. Bigger targets fight back harder.</li></ol>
+  <p class="dim">Streamers, streams and chat are simulated locally. Progress saves on this device.</p><button class="primary" data-a="closeModal">Let's raid</button>`;
+$('#help').onclick = () => showModal(HELP);
+try { if (!localStorage.getItem('bw-helped')) { localStorage.setItem('bw-helped', '1'); setTimeout(() => showModal(HELP), 400); } } catch (e) { /* */ }
 $('#reset').onclick = () => { if (confirm('Reset all BLOCKWARS AI progress on this device?')) { S = R.newState(); R.log(S, 'New season started.', 'good'); Object.keys(streams).forEach(k => delete streams[k]); plan.crafts = []; plan.target = null; save(); rebuildBase(true); renderUI(); } };
 
 // stream clicking
@@ -495,7 +523,7 @@ canvas.addEventListener('pointermove', e => {
   const b = canvas.getBoundingClientRect(); ptr.set((e.clientX - b.left) / b.width * 2 - 1, -(e.clientY - b.top) / b.height * 2 + 1);
   ray.setFromCamera(ptr, watching.st.cam); canvas.style.cursor = ray.intersectObjects(watching.st.clickables, true).length ? 'zoom-in' : 'default';
 });
-addEventListener('keydown', e => { if (mode !== 'raid') return; keys[e.code] = true; if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) e.preventDefault(); });
+addEventListener('keydown', e => { if (e.code === 'Escape') { if (!$('#modal').classList.contains('hide') && mode !== 'raid') $('#modal').className = 'hide'; else if (mode === 'stream') act('leave'); } if (mode !== 'raid') return; keys[e.code] = true; if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) e.preventDefault(); });
 addEventListener('keyup', e => { keys[e.code] = false; });
 addEventListener('blur', () => Object.keys(keys).forEach(k => keys[k] = false));
 

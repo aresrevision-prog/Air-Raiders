@@ -1,4 +1,4 @@
-# BLOCKWARS AI — Sky Raiders (vertical slice v0.2)
+# BLOCKWARS AI — Sky Raiders (vertical slice v0.3)
 
 Voxel browser game: one upgradeable **main flying base**, a **small fleet** of specialised flying machines, and **fictional AI streamers** you locate from clues in their livestreams and then raid.
 
@@ -26,7 +26,8 @@ Voxel browser game: one upgradeable **main flying base**, a **small fleet** of s
    - The Rhino lets you FIRE at turrets, the Mender heals the fleet, and the Sparrow shows turret ranges.
    - Craft can be downed (cargo lost). There is a timer, and the green ring is the escape point.
 7. **Consequences**: loot becomes coins (Vault and Captain bonuses). Damage carries over to the hangar, and Engineers field-repair after raids. Streamers fortify; GrimByte fortifies twice as fast. ByteBandit relocates after being robbed, so new clues are needed. Retaliation strikes damage the base (reduced by Defences). The day advances and loot regenerates.
-8. Objective tracker (NEXT bar), event feed, radar minimap, damage flash/shake, synth sound effects (toggle), adaptive resolution for Chromebooks, local save.
+8. Guard drones (defence Lv 3+) that patrol, chase and shoot (Rhino can shoot them down); streamers walk a yard routine and run inside on alarm; environment-map reflections; How-to-play card (? button, Esc closes).
+9. Objective tracker (NEXT bar), event feed, radar minimap, damage flash/shake, synth sound effects (toggle), adaptive resolution for Chromebooks, local save.
 
 ## What is simulated / NOT implemented
 - AI streamers are **deterministic/random local simulation**, not real AI agents. Streams are rendered 3D scenes with scripted chat, not real video.
