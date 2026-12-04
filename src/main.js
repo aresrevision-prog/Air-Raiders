@@ -5,6 +5,9 @@ import './style.css';
 import * as R from './state.js';
 import * as V from './scene.js';
 import { joinCrew } from './net.js';
+import { loadCrew, makeCrew, crewReady } from './crew.js';
+const seedOf = str => [...String(str)].reduce((a, c) => (a * 31 + c.charCodeAt(0)) | 0, 7);
+const makeAvatar = (color, seed) => crewReady() ? makeCrew(color, seed) : V.blockPerson(color);
 
 const CT = R.CRAFT_TYPES, M = R.MARKS, KEY = 'blockwars-ai-save-v2';
 const $ = s => document.querySelector(s);
@@ -162,7 +165,7 @@ function startRaid() {
   (s.contract || s.wreck ? [] : reg.marks).forEach((k, i) => { const a = i / 3 * Math.PI * 2 + 0.9, x = Math.cos(a) * 50, z = Math.sin(a) * 50; const L = V.landmark(k); L.position.set(x, H(x, z), z); L.rotation.y = -a - Math.PI / 2; scene.add(L); });
   const h0 = H(0, 0), house = V.streamerHouse(s.color, s.def); house.position.y = h0; house.scale.setScalar(1.4); scene.add(house);
   const wk = V.crashedShip(s.wreck ? 1.4 : 0.7); if (s.wreck) { house.visible = false; wk.position.set(0, h0 + 1.6, 0); } else { wk.position.set(42, H(42, -22) + 1, -22); wk.rotation.y = 1.2; } scene.add(wk);
-  const avatar = V.blockPerson(s.color); avatar.position.set(3, h0 + 0.6, 6); scene.add(avatar); if (s.wreck) avatar.visible = false;
+  const avatar = makeAvatar(s.color, seedOf(s.id)); avatar.position.set(3, h0 + 0.6, 6); scene.add(avatar); if (s.wreck) avatar.visible = false;
   const crates = []; for (let i = 0; i < s.crates; i++) { const a = i * 2.39 + 0.4, r = 11 + (i % 3) * 7, x = Math.cos(a) * r, z = Math.sin(a) * r; const g = new THREE.Group(); V.box(g, 1.3, 1.1, 1.1, 0, 0.55, 0, 0x9a6a2a); V.box(g, 1.35, 0.25, 1.15, 0, 0.75, 0, 0xffd24a, { emissive: 0xffb000, emissiveIntensity: 1.2 }); g.position.set(x, H(x, z), z); scene.add(g);
     const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.6, 22, 8, 1, true), new THREE.MeshBasicMaterial({ color: 0xffd24a, transparent: true, opacity: 0.22, depthWrite: false, blending: THREE.AdditiveBlending })); beam.position.set(x, g.position.y + 11, z); scene.add(beam);
     crates.push({ g, beam, taken: false }); }
@@ -208,7 +211,7 @@ function hitCraft(f, dmg) {
 }
 function updRaid(dt) {
   const r = raid; if (!r) return; r.t += dt; const t = T;
-  r.scene.userData.update(t, dt); r.fx.update(dt); r.wk.userData.update(t); r.home.userData.update(t, dt); r.avatar.userData.anim(t * (r.alarmed ? 2 : 1));
+  r.scene.userData.update(t, dt); r.fx.update(dt); r.wk.userData.update(t); r.home.userData.update(t, dt); 
   r.ring.rotation.y += dt; r.ring.material.emissiveIntensity = 1.5 + Math.sin(t * 4);
   r.crates.forEach((c, i) => { if (!c.taken) c.g.children[1].material.emissiveIntensity = 1 + Math.sin(t * 3 + i) * 0.6; });
   const lead = leadCraft();
@@ -270,7 +273,7 @@ function updRaid(dt) {
     });
     // streamer avatar routine: wanders the yard, runs inside on alarm
     if (r.alarmed) r.wander.set(0, 0, 2.5); else if (Math.random() < dt * 0.4) r.wander.set((Math.random() - 0.5) * 16, 0, (Math.random() - 0.5) * 16);
-    { const av = r.avatar, dx = r.wander.x - av.position.x, dz = r.wander.z - av.position.z, dd = Math.hypot(dx, dz); if (dd > 0.3) { const sp = (r.alarmed ? 6 : 2) * dt / dd; av.position.x += dx * sp; av.position.z += dz * sp; av.rotation.y = Math.atan2(dx, dz); } av.position.y = r.H(av.position.x, av.position.z) + 0.02; }
+    { const av = r.avatar, dx = r.wander.x - av.position.x, dz = r.wander.z - av.position.z, dd = Math.hypot(dx, dz); if (dd > 0.3) { const sp = (r.alarmed ? 6 : 2) * dt / dd; av.position.x += dx * sp; av.position.z += dz * sp; av.rotation.y = Math.atan2(dx, dz); } av.userData.anim(dd > 0.3 ? t * (r.alarmed ? 2 : 1) : 0, dt, r.alarmed); av.position.y = r.H(av.position.x, av.position.z) + 0.02; }
     // player fire
     r.fireCd -= dt;
     if (r.mods.canFire && (keys.KeyF || keys.fire) && r.fireCd <= 0) {
@@ -364,7 +367,7 @@ function showModal(html) { $('#modal').innerHTML = `<div class="card">${html}</d
 // ---------------- helm (fly the mothership, from the Skyfrontier prototype) ----------------
 let helm = null;
 function startHelm() { helm = { vel: new THREE.Vector3(), yaw: 0 }; baseGroup.userData.bob = false; setMode('helm'); toast('At the helm: W/S thrust · A/D turn · SPACE/SHIFT up/down · R dock'); $('#raidUI').className = ''; $('#raidUI').innerHTML = `<div class="rtop"><b>HELM · MOTHERSHIP</b><span id="hstat"></span><button data-a="dock" class="ghost">Dock</button></div><div class="touch"><div id="joy"><div id="knob"></div></div><div class="tbtns"><button id="bUp">UP</button><button id="bDn">DOWN</button><button id="bDock">DOCK</button></div></div>`; bindTouch(); }
-function stopHelm() { helm = null; baseGroup.position.set(0, 0, 0); baseGroup.rotation.set(0, 0, 0); walker.pos.set(-6.2, 1, -1.6); setMode('walk'); }
+function stopHelm() { helm = null; baseGroup.position.set(0, 0, 0); baseGroup.rotation.set(0, 0, 0); walker.pos.set(-6.8, 1, -0.1); setMode('walk'); }
 function updHelm(dt) {
   const ep = 1 + 0.08 * S.upg.engines, max = 14 * ep;
   let ix = (keys.KeyD || keys.ArrowRight ? 1 : 0) - (keys.KeyA || keys.ArrowLeft ? 1 : 0) + joy.x, iz = (keys.KeyS || keys.ArrowDown ? 1 : 0) - (keys.KeyW || keys.ArrowUp ? 1 : 0) + joy.y;
@@ -380,28 +383,37 @@ function updHelm(dt) {
 
 // ---------------- walking on the ship ----------------
 const STN_NAME = { market: 'Sky Market', black: 'Black Market', hire: 'Hire hall', net: 'Crew link', helm: 'Helm', base: 'Upgrade terminal', hangar: 'Hangar terminal', signals: 'Radio console', map: 'Map table', crew: 'Crew board', raid: 'Launch console', hatch: 'Hatch below deck', exit: 'Ladder to deck', inside: 'Room terminal' };
-const DECK_STATIONS = [['helm', -6.2, -3.0], ['hangar', 0.5, -2.4], ['raid', 3.8, -0.6], ['hatch', 6.8, -2.4], ['base', 11.8, -2.6], ['crew', -6.4, 0.4], ['map', -4.6, 4.2], ['signals', -5.2, 7.4], ['market', 11.9, 1.9], ['black', 9.6, 7.8], ['hire', -3.4, -1.7], ['net', -11.6, 7.8]];
+const DECK_STATIONS = [['signals', -11.6, -1.4], ['map', -9.2, -1.4], ['helm', -6.8, -1.4], ['crew', -10.8, 2.3], ['hire', -8.4, 2.3], ['net', -6.0, 2.3],
+  ['hatch', -3.6, -1.6], ['hangar', 0.2, -1.6], ['raid', 3.4, -1.6], ['base', 6.6, -1.6], ['market', 12.0, 0.2], ['black', 12.0, 3.2]];
+const ZONES = [['COMMAND', -9.2, 0.45, 6.5], ['CREW', -8.4, 3.75, 4], ['OPERATIONS', 1.5, -2.85, 7], ['FLIGHT LINE', 4.2, 3.95, 6], ['TRADE', 12.0, 1.7, 2.3]];
+function deckText(text, w) {
+  const c = document.createElement('canvas'); c.width = 512; c.height = 96; const g = c.getContext('2d'); g.font = '700 64px Rajdhani, Inter, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = 'rgba(74,216,255,.75)'; g.fillText(text, 256, 52);
+  g.strokeStyle = 'rgba(74,216,255,.5)'; g.lineWidth = 3; g.strokeRect(4, 6, 504, 84); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(w, w * 96 / 512), new THREE.MeshBasicMaterial({ map: t, transparent: true, depthWrite: false })); m.rotation.x = -Math.PI / 2; m.userData.deco = true; return m;
+}
 const ROOM_STATIONS = [['exit', 0, 6.0], ['inside', -6.2, 5.4]];
 function label(text) {
   const c = document.createElement('canvas'); c.width = 512; c.height = 96; const g = c.getContext('2d');
   g.font = '700 46px Rajdhani, Inter, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.shadowColor = '#4ad8ff'; g.shadowBlur = 16; g.fillStyle = '#e6f6ff'; g.fillText(text.toUpperCase(), 256, 50);
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
-  const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, transparent: true, depthWrite: false })); sp.scale.set(3.4, 0.64, 1); return sp;
+  const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, transparent: true, depthWrite: false })); sp.scale.set(2.6, 0.49, 1); return sp;
 }
 function stationMesh(key) {
   const g = new THREE.Group(); V.box(g, 0.9, 1.1, 0.9, 0, 0.55, 0, 0x2a303a, { tex: 'metal' }); V.box(g, 0.95, 0.08, 0.95, 0, 1.12, 0, 0x4ad8ff, { emissive: 0x4ad8ff, emissiveIntensity: 2, noTex: true });
   const scr = V.box(g, 1.2, 0.75, 0.06, 0, 1.75, 0, 0x9fe8ff, { emissive: 0x3ab8ff, emissiveIntensity: 1.6, transparent: true, opacity: 0.75, noTex: true }); scr.rotation.x = -0.35;
   const ring = new THREE.Mesh(new THREE.RingGeometry(0.9, 1.15, 32), new THREE.MeshBasicMaterial({ color: 0x4ad8ff, transparent: true, opacity: 0.35, depthWrite: false })); ring.rotation.x = -Math.PI / 2; ring.position.y = 0.03; g.add(ring);
-  const lb = label(STN_NAME[key]); lb.position.y = 2.75; g.add(lb); g.userData = { key, ring }; return g;
+  const lb = label(STN_NAME[key]); lb.position.y = 2.75; g.add(lb); g.userData = { key, ring, label: lb }; return g;
 }
-const walker = { av: V.blockPerson(0x2a6aa0), pos: new THREE.Vector3(-0.8, 1, -1.4), vy: 0, yaw: 0.9, pitch: 0.38, stations: [], near: null, useWas: false };
-let lookDrag = null;
+const walker = { av: V.blockPerson(0xff6a2a), pos: new THREE.Vector3(-3.6, 1, 0.8), decor: [], vy: 0, yaw: 0.9, pitch: 0.38, stations: [], near: null, useWas: false };
+let lookDrag = null; const camRay = new THREE.Raycaster(); const _lv = new THREE.Vector3();
+function setWalkerAvatar() { const old = walker.av, par = old.parent, rot = old.rotation.y; walker.av = makeAvatar(S.suit, seedOf(NET.me.id)); walker.av.rotation.y = rot; if (par) { par.remove(old); par.add(walker.av); walker.av.position.copy(walker.pos); } }
 function placeWalker(where) {
   const inRoom = where === 'room';
   walker.parent = inRoom ? inner : baseGroup; walker.floor = inRoom ? 0 : 1;
   walker.parent.add(walker.av);
   walker.stations.forEach(st => st.parent && st.parent.remove(st));
   walker.stations = (inRoom ? ROOM_STATIONS : DECK_STATIONS).map(([k, x, z]) => { const m = stationMesh(k); m.position.set(x, walker.floor, z); walker.parent.add(m); return m; });
+  walker.decor.forEach(d => d.parent && d.parent.remove(d)); walker.decor = inRoom ? [] : ZONES.map(([t, x, z, w]) => { const m = deckText(t, w); m.position.set(x, 1.035, z); if (t === 'TRADE') m.rotation.z = Math.PI / 2; walker.parent.add(m); return m; });
   walker.solids = inRoom ? [] : (baseGroup.userData.solids || []);
   walker.bounds = inRoom ? [-7.2, 7.2, -6.2, 6.4] : [-12.5, 12.5, -8.1, 8.1];
   if (walker.pos.y < walker.floor) walker.pos.y = walker.floor;
@@ -421,9 +433,9 @@ function updWalk(dt) {
   if (jump && w.pos.y <= w.floor + 0.001) w.vy = 6.5;
   w.vy -= 18 * dt; w.pos.y = Math.max(w.floor, w.pos.y + w.vy * dt); if (w.pos.y === w.floor) w.vy = 0;
   w.av.position.copy(w.pos); w.moving = len > 0.05;
-  if (len > 0.05) { w.av.rotation.y = Math.atan2(mx, mz); w.av.userData.anim(T * (keys.ShiftLeft ? 2 : 1.4)); } else w.av.userData.anim(0);
+  const run = !!(keys.ShiftLeft || keys.ShiftRight); if (len > 0.05) { w.av.rotation.y = Math.atan2(mx, mz); w.av.userData.anim(T * (run ? 2 : 1.4), dt, run); } else w.av.userData.anim(0, dt);
   // nearest station
-  let near = null, nd = 2.3; w.stations.forEach(st => { const d = Math.hypot(st.position.x - w.pos.x, st.position.z - w.pos.z); st.userData.ring.material.opacity = 0.35; if (d < nd) { nd = d; near = st; } });
+  let near = null, nd = 2.3; w.stations.forEach(st => { const d = Math.hypot(st.position.x - w.pos.x, st.position.z - w.pos.z); st.userData.ring.material.opacity = 0.35; const lp = st.userData.label.getWorldPosition(_lv), lo = THREE.MathUtils.clamp(1.7 - d / 6, 0, 1) * THREE.MathUtils.clamp((cam.position.distanceTo(lp) - 2.5) / 3, 0, 1); st.userData.label.material.opacity = lo; st.userData.label.visible = lo > 0.03; if (d < nd) { nd = d; near = st; } });
   w.near = near; if (near) near.userData.ring.material.opacity = 0.6 + Math.sin(T * 6) * 0.3;
   $('#prompt').innerHTML = near && !busy ? `<b>E</b> ${STN_NAME[near.userData.key]}` : '';
   const use = !!keys.use; if (use && !w.useWas && near && !busy) interact(near.userData.key); w.useWas = use;
@@ -431,13 +443,18 @@ function updWalk(dt) {
   const wp = w.parent.localToWorld(w.pos.clone().add(new THREE.Vector3(0, 1.7, 0))), dist = mode === 'interior' ? 6 : 8.5;
   const target = new THREE.Vector3(wp.x + Math.sin(w.yaw) * Math.cos(w.pitch) * dist, wp.y + Math.sin(w.pitch) * dist, wp.z + Math.cos(w.yaw) * Math.cos(w.pitch) * dist);
   if (mode === 'interior') { target.x = THREE.MathUtils.clamp(target.x, -7.4, 7.4); target.z = Math.min(target.z, 14); target.y = Math.min(target.y, 7.4); }
+  { // keep the camera out of walls, crafts and modules
+    const dir = target.clone().sub(wp), dl = dir.length(); camRay.set(wp, dir.normalize()); camRay.far = dl; camRay.camera = cam;
+    const hit = camRay.intersectObject(w.parent, true).find(h => { if (h.object.isSprite || !h.object.visible || h.object.userData.deco || (h.object.material && h.object.material.transparent)) return false; for (let o = h.object; o; o = o.parent) if (o.userData.crew || o === w.av || o.userData.key) return false; return true; });
+    if (hit) target.copy(wp).addScaledVector(dir, Math.max(1.1, hit.distance - 0.4));
+  }
   cam.position.lerp(target, Math.min(1, dt * 10)); cam.lookAt(wp);
 }
 function interact(k) {
   sfx('click');
   if (k === 'helm') return startHelm();
   if (k === 'hatch') { room = 'bridge'; walker.pos.set(0, 0, 4.6); walker.yaw = 0; return setMode('interior'); }
-  if (k === 'exit') { walker.pos.set(6.8, 1, -0.9); walker.yaw = 0; return setMode('walk'); }
+  if (k === 'exit') { walker.pos.set(-3.6, 1, -0.2); walker.yaw = 0; return setMode('walk'); }
   openHolo(k);
 }
 function openHolo(k) { tab = k; holo = true; $('#panel').classList.remove('hide'); $('#holotitle').textContent = STN_NAME[k] || (k === 'build' ? 'Shipyard' : ''); $('#tab').scrollTop = 0; renderUI(); }
@@ -452,7 +469,7 @@ function netJoin() {
   const nm = (($('#netName') || {}).value || NET.me.name).trim().slice(0, 16) || NET.me.name, code = ((($('#netCode') || {}).value || 'PUBLIC').replace(/[^a-z0-9_-]/gi, '').slice(0, 20)) || 'PUBLIC';
   netLeave(); NET.me.name = nm; NET.code = code.toUpperCase(); try { localStorage.setItem('ar-name', nm); } catch (e) { /* */ }
   NET.status = 'connecting'; updOnline();
-  NET.conn = joinCrew(NET.code, NET.me, {
+  NET.me.color = S.suit; NET.conn = joinCrew(NET.code, NET.me, {
     pos: onPos, roster: r => { NET.roster = r; updOnline(); netRefresh(); },
     chat: m => { NET.chat.push(m); renderChatHUD(); netRefresh(); sfx('click'); },
     status: st => { NET.status = st === 'SUBSCRIBED' ? 'online' : st === 'CLOSED' ? 'offline' : 'connecting'; if (st === 'CHANNEL_ERROR' || st === 'TIMED_OUT') { toast('Could not connect to the crew link', true); NET.status = 'offline'; } if (st === 'SUBSCRIBED') toast(`Joined crew ${NET.code}`); updOnline(); netRefresh(); },
@@ -463,16 +480,16 @@ function netSend(inp) { const i = inp || $('#netMsg'); if (!i || !NET.conn) retu
 function renderChatHUD() { $('#hudlog').innerHTML = NET.chat.slice(-5).map(m => `<div><b>${esc(m.name)}:</b> ${esc(m.txt)}</div>`).join(''); }
 function onPos(p) {
   let r = NET.remotes[p.id];
-  if (!r) { r = NET.remotes[p.id] = { av: V.blockPerson(p.color || 0xff8a3a), pos: new THREE.Vector3(p.x, p.y, p.z) }; const tg = label(p.name); tg.position.y = 4.1; tg.scale.set(2.6, 0.5, 1); r.av.add(tg); }
+  if (!r) { r = NET.remotes[p.id] = { av: makeAvatar(p.color || 0xff8a3a, seedOf(p.id)), pos: new THREE.Vector3(p.x, p.y, p.z) }; const tg = label(p.name); tg.position.y = 4.1; tg.scale.set(2.6, 0.5, 1); r.av.add(tg); }
   r.tgt = new THREE.Vector3(p.x, p.y, p.z); r.yaw = p.yaw; r.mode = p.mode; r.moving = p.mv; r.seen = performance.now();
 }
 function updNet(dt) {
   if (!NET.conn || NET.status !== 'online') return;
-  NET.sendT -= dt; if (NET.sendT <= 0) { NET.sendT = 0.1; NET.conn.send('pos', { id: NET.me.id, name: NET.me.name, color: NET.me.color, mode, x: +walker.pos.x.toFixed(2), y: +walker.pos.y.toFixed(2), z: +walker.pos.z.toFixed(2), yaw: +walker.av.rotation.y.toFixed(2), mv: !!walker.moving }); }
+  NET.sendT -= dt; if (NET.sendT <= 0) { NET.sendT = 0.1; NET.conn.send('pos', { id: NET.me.id, name: NET.me.name, color: S.suit, mode, x: +walker.pos.x.toFixed(2), y: +walker.pos.y.toFixed(2), z: +walker.pos.z.toFixed(2), yaw: +walker.av.rotation.y.toFixed(2), mv: !!walker.moving }); }
   const now = performance.now();
   Object.entries(NET.remotes).forEach(([id, r]) => {
     if (now - r.seen > 6000) { if (r.av.parent) r.av.parent.remove(r.av); delete NET.remotes[id]; return; }
-    if (mode === 'walk' && r.mode === 'walk') { if (r.av.parent !== baseGroup) baseGroup.add(r.av); r.pos.lerp(r.tgt, Math.min(1, dt * 10)); r.av.position.copy(r.pos); r.av.rotation.y = r.yaw; r.av.userData.anim(r.moving ? T * 1.4 : 0); }
+    if (mode === 'walk' && r.mode === 'walk') { if (r.av.parent !== baseGroup) baseGroup.add(r.av); r.pos.lerp(r.tgt, Math.min(1, dt * 10)); r.av.position.copy(r.pos); r.av.rotation.y = r.yaw; r.av.userData.anim(r.moving ? T * 1.4 : 0, dt); }
     else if (r.av.parent) r.av.parent.remove(r.av);
   });
 }
@@ -625,7 +642,7 @@ function tabMap() {
 }
 function blob(g) { const pts = []; for (let i = 0; i < 9; i++) { const a = i / 9 * Math.PI * 2, r = 42 + Math.sin(i * 2.3 + g.x) * 8; pts.push([g.x + Math.cos(a) * r * 1.15, g.y + Math.sin(a) * r * 0.8]); } return 'M' + pts.map(p => p.map(n => n.toFixed(1)).join(',')).join('L') + 'Z'; }
 function tabCrew() {
-  return `<h2>Crew</h2><p class="dim">${S.crew.filter(m => !m.merc).length}/${R.crewCap(S)} crew (+ hired mercs). Assign specialists to craft — roles only help on raids when aboard a launched craft.</p>
+  return `<h2>Crew</h2><div class="card"><b>Your jumpsuit</b><small>Pick your arena jumpsuit colour (crewmates online see it too).</small><div class="chips">${R.SUITS.map(c => `<button class="swatch ${c === S.suit ? 'sel' : ''}" data-a="suit" data-x="${c}" style="background:#${c.toString(16).padStart(6, '0')}"></button>`).join('')}</div></div><p class="dim">${S.crew.filter(m => !m.merc).length}/${R.crewCap(S)} crew (+ hired mercs). Assign specialists to craft — roles only help on raids when aboard a launched craft.</p>
   ${S.crew.map(m => `<div class="card"><div class="row"><b>${R.CREW_ROLES[m.role].icon} ${esc(m.name)}${m.merc ? ' <span class="role">merc</span>' : ''}</b><span class="role">${R.CREW_ROLES[m.role].name}</span>${pips(m.lvl)}</div><small>${R.CREW_ROLES[m.role].desc}</small>
     <div class="row"><select data-a="assign" data-x="${m.id}"><option value="">— unassigned —</option>${S.fleet.map(c => `<option value="${c.id}" ${m.craft === c.id ? 'selected' : ''}>${CT[c.type].name} (${CT[c.type].role})</option>`).join('')}</select>
     ${m.lvl < 3 ? `<button data-a="train" data-x="${m.id}" ${S.coins < R.trainCost(m) ? 'disabled' : ''}>Train · ${R.trainCost(m)}🪙</button>` : ''}</div></div>`).join('')}
@@ -687,6 +704,7 @@ const ACTIONS = {
   helm: () => { closeHolo(); startHelm(); },
   dock: () => stopHelm(),
   def: x => { const [i, k] = x.split(':'); return R.placeDef(S, +i, k || null); },
+  suit: x => { S.suit = +x; setWalkerAvatar(); },
   mk: x => { const [side, k] = x.split(':'); return R.trade(S, k, side, false); },
   bm: x => { const [side, k] = x.split(':'); return R.trade(S, k, side, true); },
   bmItem: x => R.buyBlack(S, x), hire: x => R.hireMerc(S, x),
@@ -756,6 +774,10 @@ function perf(dt) { pAcc += dt; pN++; if (pAcc < 2) return; const fps = pN / pAc
   if (np !== pr) { pr = np; renderer.setPixelRatio(pr); resize(); } }
 canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); toast('Graphics context lost — reload the page', true); });
 function frame() {
+  requestAnimationFrame(frame);
+  try { tick(); } catch (e) { if (!frame.warned) { frame.warned = true; console.error(e); toast('Something glitched — keep playing; tell Claude if it repeats', true); } }
+}
+function tick() {
   const dt = Math.min(clock.getDelta(), 0.1); T += dt; perf(dt); updNet(dt); if (mode !== 'raid' && mode !== 'interior' && mode !== 'build') decoUpd.forEach(f => f(T));
   if (mode === 'title' || mode === 'walk' || mode === 'helm') { if (mode === 'walk') { baseGroup.userData.update(T, dt); updWalk(dt); } else if (mode === 'helm') { const y = baseGroup.position.y; baseGroup.userData.update(T, dt); baseGroup.position.y = y; updHelm(dt); } else { controls.update(); baseGroup.userData.update(T, dt); } base.scene.userData.update(T, dt); }
   else if (mode === 'signal') { baseGroup.userData.update(T, dt); updWalk(dt); base.scene.userData.update(T, dt); updSignal(dt);  } else if (mode === 'raid') updRaid(dt);
@@ -763,7 +785,7 @@ function frame() {
   else if (mode === 'build' && inner) { icontrols.update(); inner.userData.update(T, dt); }
   const c = cur(); V.animateTagged(c.scene, T, dt);
   renderer.render(c.scene, c.cam);
-  requestAnimationFrame(frame);
+  
 }
 (function bindWalkTouch() {
   const hold = (id, k) => { const b = $(id); b.onpointerdown = e => { e.preventDefault(); keys[k] = true; }; b.onpointerup = b.onpointerleave = b.onpointercancel = () => keys[k] = false; };
@@ -780,13 +802,14 @@ function renderSlots(pause) {
   $('#slots').querySelectorAll('[data-slot]').forEach(b => b.onclick = () => pickSlot(+b.dataset.slot, pause));
   $('#slots').querySelectorAll('[data-del]').forEach(b => b.onclick = () => { const n = +b.dataset.del; if (!confirm(`Delete save slot ${n}? This can't be undone.`)) return; try { localStorage.removeItem(slotKey(n)); if (n === 1) localStorage.removeItem(KEY); } catch (e) { /* */ } if (pause && n === SLOT) { S = freshState(); resetForState(); } renderSlots(pause); });
 }
-function resetForState() { plan.target = null; plan.crafts = []; mapSel = S.streamers[0].id; sig = null; walker.pos.set(-0.8, 1, -1.4); rebuildBase(true); renderUI(); }
+function resetForState() { setWalkerAvatar(); plan.target = null; plan.crafts = []; mapSel = S.streamers[0].id; sig = null; walker.pos.set(-3.6, 1, 0.8); rebuildBase(true); renderUI(); }
 function pickSlot(n, pause) {
   if (!(pause && n === SLOT)) { if (pause) save(); SLOT = n; S = readSlot(n) || freshState(); save(); resetForState(); }
   startPlay();
 }
 function startPlay() { $('#load').classList.add('hide'); sfx('launch'); setMode('walk'); try { if (!localStorage.getItem('bw-helped')) { localStorage.setItem('bw-helped', '1'); setTimeout(() => showModal(HELP), 300); } } catch (e) { /* */ } }
 function showLoad(pause) { $('#load').classList.remove('hide'); $('#slots').classList.remove('hide'); renderSlots(pause); if (pause) { closeHolo(); mode = 'title'; controls.enabled = true; $('#hud').classList.add('hide'); save(); } }
-let lp = 0; const lt = setInterval(() => { lp = Math.min(100, lp + 9 + Math.random() * 14); $('#lfill').style.width = lp + '%'; if (lp >= 100) { clearInterval(lt); $('.lbar').classList.add('hide'); showLoad(false); } }, 90);
+let crewDone = false; loadCrew().then(() => { setWalkerAvatar(); }).catch(e => console.warn('crew model failed, using block avatar', e)).finally(() => { crewDone = true; });
+let lp = 0; const lt = setInterval(() => { lp = Math.min(crewDone ? 100 : 92, lp + 9 + Math.random() * 14); $('#lfill').style.width = lp + '%'; if (lp >= 100) { clearInterval(lt); $('.lbar').classList.add('hide'); showLoad(false); } }, 90);
 resize(); renderUI(); setMode('title'); $('#hud').classList.add('hide'); requestAnimationFrame(frame);
 window.__bw = { get S() { return S; }, act, plan, get raid() { return raid; }, get mode() { return mode; }, get sig() { return sig; }, walker, keys };

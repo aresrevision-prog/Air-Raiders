@@ -165,7 +165,7 @@ export function craftMesh(a, paint) {
     [-1, 1].forEach(sg => { box(body, 0.45, 0.62, 2.7, sg * 1.08, -0.1, -0.35, 0x5a6068); box(body, 0.06, 0.32, 1.9, sg * 1.32, -0.1, -0.55, 0x4ad8ff, glow(0x3ad0ff, 3)); box(body, 0.28, 0.14, 0.1, sg * 0.85, -0.22, 2.02, 0xffd24a, glow(0xffc020, 2.5)); box(body, 0.55, 0.55, 0.7, sg * 0.55, 0.02, -1.72, 0x3a3f46); box(body, 0.4, 0.4, 0.1, sg * 0.55, 0.02, -2.08, 0x6ad8ff, glow(0x3ac0ff, 3)); });
     for (let i = 0; i < 7; i++) { const f = box(body, 0.95, 0.05, 0.42, 0, 0.98 + i * 0.1, -0.85 - i * 0.13, 0xd8dce2); f.rotation.x = -0.6; }
     len = 2.8; wid = 1.8; ht = 0.9; }
-  else if (P.hull === 'airship') { box(body, 2.2, 1.6, 4.4, 0, 1.6, 0, col); box(body, 2.3, 0.3, 4.5, 0, 1.6, 0, 0xa86a2a); box(body, 0.2, 1, 1, 0, 1.6, -2.6, col); box(body, 1.4, 0.8, 2, 0, 0, 0, 0x7a5a3a); [-0.6, 0.6].forEach(x => box(body, 0.1, 0.8, 0.1, x, 0.8, 0.8, 0x333333)); len = 2; wid = 1.4; ht = 0.8; cz = 0.3; cy = 0.2; }
+  else if (P.hull === 'airship') { const gr = new THREE.Color(col).lerp(new THREE.Color(0x8a9098), 0.6).getHex(); box(body, 2.2, 1.6, 4.4, 0, 1.6, 0, gr, { tex: 'metal' }); box(body, 2.3, 0.3, 4.5, 0, 1.6, 0, 0x3a4250, { tex: 'metal' }); [-1, 1].forEach(sg => box(body, 0.06, 0.25, 3.6, sg * 1.13, 1.6, 0, 0x4ad8ff, glow(0x3ad0ff, 2.5))); box(body, 0.2, 1, 1, 0, 1.6, -2.6, col); box(body, 1.4, 0.8, 2, 0, 0, 0, 0x4a5058, { tex: 'metal' }); [-0.6, 0.6].forEach(x => box(body, 0.1, 0.8, 0.1, x, 0.8, 0.8, 0x333333)); len = 2; wid = 1.4; ht = 0.8; cz = 0.3; cy = 0.2; }
   if (P.hull !== 'pod') box(body, wid * 0.6, 0.45, 0.8, 0, ht / 2 + 0.15 - (P.hull === 'airship' ? 0.35 : 0), len / 2 - 0.6 + cz - 0.5, 0x9fe8ff, glass);
   if (P.hull !== 'airship' && P.hull !== 'pod') box(body, 0.1, 0.6, 0.5, 0, ht / 2 + 0.25, -len / 2 + 0.25, col);
   // wings
@@ -267,14 +267,15 @@ export function flyingBase(S, CT) {
   box(g, 4, 6, 4, -9, 4, -4.5, lite, { tex: 'metal' }); box(g, 5, 2.4, 5, -9, 2.2, -4.5, pc, { tex: 'metal' }); for (let y = 3.6; y <= 6.2; y += 1.3) [-1, 1].forEach(sg => box(g, 3, 0.3, 0.1, -9, y, -4.5 + sg * 2.03, win, glow(0xe0e890, 1.5))); box(g, 0.15, 4, 0.15, -10.4, 10.5, -5.6, 0x9aa0a8); box(g, 0.12, 2.6, 0.12, -7.8, 10, -3.4, 0x9aa0a8); box(g, 4.05, 0.15, 4.05, -9, 2.2, -4.5, tc, glow(tc, 1.5)); box(g, 4.4, 1.4, 4.4, -9, 7.6, -4.5, 0x9fe8ff, { transparent: true, opacity: 0.8, emissive: 0x3a9ac0, emissiveIntensity: 0.6 }); box(g, 4.8, 0.5, 4.8, -9, 8.55, -4.5, 0x4a4f56);
   const beacon = box(g, 0.6, 0.6, 0.6, -9, 9.5, -4.5, 0x7dffb0, glow(0x3aff8a, 3)); upd.push(t => beacon.material.emissiveIntensity = 2 + Math.sin(t * 4) * 1.5);
   // hangar bays
-  for (let i = 0; i < 1 + u.hangar; i++) { const x = -3 + i * 4.4; box(g, 4, 4, 5, x, 3, -5.8, 0x6a7280); box(g, 3.2, 3, 0.2, x, 2.5, -3.25, 0x2a2f36); box(g, 3.2, 0.2, 0.22, x, 3.9, -3.25, 0xffc94a, glow(0xffb020, 1.4)); }
+  for (let i = 0; i < 1 + u.hangar; i++) { const x = -4.6 + i * 4.4; box(g, 4, 4, 5, x, 3, -5.8, 0x6a7280); box(g, 3.2, 3, 0.2, x, 2.5, -3.25, 0x2a2f36); box(g, 3.2, 0.2, 0.22, x, 3.9, -3.25, 0xffc94a, glow(0xffb020, 1.4)); }
   // engines & lift
   const engPos = [[-13.8, -5], [-13.8, 5], [13.8, -5], [13.8, 5], [0, -9.5], [0, 9.5]].slice(0, 2 * u.engines);
   engPos.forEach(([x, z]) => { const e = G(); e.position.set(x + Math.sign(x) * 1.2, 1.5, z); box(e, 2, 2, 3, 0, 0, 0, 0x5a5f66); box(e, 1.4, 1.4, 0.3, 0, 0, -1.6, 0x6ad8ff, glow(0x3ac0ff, 3)); const p = G(); p.position.z = 1.7; box(p, 3.6, 0.3, 0.15, 0, 0, 0, 0x2a2a2a); box(p, 0.3, 3.6, 0.15, 0, 0, 0, 0x2a2a2a); e.add(p); upd.push((t, dt) => p.rotation.z += dt * 18); g.add(e); });
   for (let i = 0; i < u.engines + 1; i++) { const c = box(g, 1.6, 2.4, 1.6, -6 + i * 4, -depth - 2.2, 0, 0x8ff0ff, { ...glow(0x3ad0ff, 1.8), transparent: true, opacity: 0.9 }); upd.push(t => { c.rotation.y = t * 0.8 + i; c.position.y = -depth - 2.2 + Math.sin(t * 1.5 + i) * 0.3; }); }
   // installed defences in deck slots
-  const DEFP = [[-11.6, -7.4], [11.6, -7.4], [-11.6, 7.4], [11.6, 7.4], [3, -7.6], [-2.5, 7.7], [7.5, -7.6], [3.6, 7.7]];
-  (S.defs || []).forEach((k, i) => { if (!k || i >= Math.min(8, 2 + 2 * u.defences)) return; const [x, z] = DEFP[i], t0 = G(); t0.position.set(x, 1, z); box(t0, 1.5, 0.6, 1.5, 0, 0.3, 0, 0x3a4250, { tex: 'metal' }); const hd = G(); hd.position.y = 1.1; t0.add(hd);
+  // defence hardpoints sit on the hull flanks, off the walkable deck
+  const DEFP = [[-10, -1], [-10, 1], [10, -1], [10, 1], [-3.5, -1], [-3.5, 1], [3.5, -1], [3.5, 1]].map(([x, sg]) => [x, sg * (W / 2 + 1.1)]);
+  (S.defs || []).forEach((k, i) => { if (!k || i >= Math.min(8, 2 + 2 * u.defences)) return; const [x, z] = DEFP[i], t0 = G(); t0.position.set(x, -0.2, z); box(t0, 1.6, 0.5, 1.2, 0, 0.1, -Math.sign(z) * 0.5, 0x3a4250, { tex: 'metal' }); box(t0, 1.5, 0.6, 1.5, 0, 0.3, 0, 0x3a4250, { tex: 'metal' }); const hd = G(); hd.position.y = 1.1; t0.add(hd);
     if (k === 'flak') { box(hd, 1, 0.8, 1, 0, 0, 0, 0x6a7078); [-0.25, 0.25].forEach(o => box(hd, 0.18, 0.18, 1.5, o, 0.1, 0.9, 0x1a1a1a)); }
     else if (k === 'laser') { box(hd, 0.9, 0.7, 1.2, 0, 0, 0, 0xd8dce2); box(hd, 0.2, 0.2, 1.6, 0, 0.1, 1, 0x6ad8ff, glow(0x3ac0ff, 3)); }
     else if (k === 'missile') { box(hd, 1.3, 0.9, 1, 0, 0, 0, 0x5a6270); for (let m = 0; m < 4; m++) box(hd, 0.25, 0.25, 0.3, -0.35 + (m % 2) * 0.7, 0.15 - Math.floor(m / 2) * 0.35, 0.55, 0xff5a3a, glow(0xff3a1a, 1.5)); }
@@ -283,23 +284,22 @@ export function flyingBase(S, CT) {
     if (k !== 'pdrone' && k !== 'shieldgen') upd.push(t => hd.rotation.y = Math.sin(t * 0.7 + x) * 1.2); else upd.push((t, dt) => hd.rotation.y += dt);
     g.add(t0); });
   // workshop crane
-  if (u.workshop) { box(g, 0.8, 5 + u.workshop, 0.8, 9.5, 3.5 + u.workshop / 2, -5.5, 0xe0a020); const arm = G(); arm.position.set(9.5, 6 + u.workshop, -5.5); box(arm, 0.6, 0.6, 6, 0, 0, 2.4, 0xe0a020); box(arm, 0.08, 2.5, 0.08, 0, -1.3, 5, 0x333333); g.add(arm); upd.push(t => arm.rotation.y = Math.sin(t * 0.3) * 0.6); }
+  if (u.workshop) { box(g, 0.8, 5 + u.workshop, 0.8, 12.2, 3.5 + u.workshop / 2, -5.5, 0xe0a020); const arm = G(); arm.position.set(12.2, 6 + u.workshop, -5.5); box(arm, 0.6, 0.6, 6, 0, 0, 2.4, 0xe0a020); box(arm, 0.08, 2.5, 0.08, 0, -1.3, 5, 0x333333); g.add(arm); upd.push(t => arm.rotation.y = Math.sin(t * 0.3) * 0.6); }
   // vault
-  if (u.vault) { const s = 1.6 + u.vault * 0.6; box(g, s, s, s, 10.5, 1 + s / 2, 4.5, 0x5a5f66); box(g, s * 0.6, s * 0.6, 0.1, 10.5, 1 + s / 2, 4.5 - s / 2 - 0.05, 0xffd24a, glow(0xffb000, 1.2)); }
+  if (u.vault) { const s = 1.6 + u.vault * 0.6; box(g, s, s, s, 11.2, 1 + s / 2, 6.2, 0x5a5f66); box(g, s * 0.6, s * 0.6, 0.1, 11.2, 1 + s / 2, 6.2 - s / 2 - 0.05, 0xffd24a, glow(0xffb000, 1.2)); }
   // nav dishes
   for (let i = 0; i < u.nav; i++) { const d = G(); d.position.set(-11 + i * 0, 9 + i * 1.2, -4.5); box(d, 0.2, 1.5, 0.2, 2 + i * 0.6, 0, 0, 0x888888); const dish = G(); dish.position.set(2 + i * 0.6, 0.8, 0); box(dish, 1.8, 0.15, 1.8, 0, 0, 0, 0xe8e8e8); box(dish, 0.2, 0.6, 0.2, 0, 0.35, 0, 0xff5a4a, glow(0xff3a2a, 2)); dish.rotation.x = 0.5; d.add(dish); upd.push((t, dt) => d.rotation.y += dt * (0.8 + i)); g.add(d); }
   // crew quarters cabins
-  for (let i = 0; i < u.quarters; i++) { box(g, 3, 2.4, 2.8, -9, 2.2, 1.5 + i * 3.1, 0xdfe3e8, { tex: 'metal' }); box(g, 3.3, 0.4, 3.1, -9, 3.55, 1.5 + i * 3.1, 0x3a4250, { tex: 'metal' }); box(g, 1.6, 0.6, 0.1, -7.45, 2.4, 1.5 + i * 3.1, 0x9fe8ff, glow(0x4ad8ff, 1.6)); }
+  for (let i = 0; i < u.quarters; i++) { box(g, 3, 2.4, 2.8, -10.6 + i * 3.2, 2.2, 5.8, 0xdfe3e8, { tex: 'metal' }); box(g, 3.3, 0.4, 3.1, -10.6 + i * 3.2, 3.55, 5.8, 0x3a4250, { tex: 'metal' }); box(g, 1.6, 0.6, 0.1, -10.6 + i * 3.2, 2.4, 4.35, 0x9fe8ff, glow(0x4ad8ff, 1.6)); }
   // landing pads + parked fleet
-  const pads = [[-1, 2.5], [4, 2.5], [9, 0], [1.5, 6.3], [6.5, 6.3]];
+  const pads = [[-0.2, 2.0], [4.2, 2.0], [8.6, 2.0], [2.0, 5.9], [6.4, 5.9]];
   S.fleet.forEach((c, i) => { const [x, z] = pads[i] || [0, 0]; box(g, 3.6, 0.1, 3.6, x, 1.05, z, 0x3a3f46); box(g, 3.2, 0.12, 0.12, x, 1.1, z, 0xffd24a); const m = craftMesh(c); m.position.set(x, 1.9, z); m.rotation.y = Math.PI; m.userData.craftId = c.id; if (c.hp <= 0) m.rotation.z = 0.25; g.add(m); upd.push(m.userData.update); });
   // walkable-deck collision boxes [x, z, halfW, halfD] (local to the ship)
-  const solids = [[-9, -4.5, 2.3, 2.3], [9.5, -5.5, 0.7, 0.7]];
-  for (let i = 0; i < u.quarters; i++) solids.push([-9, 1.5 + i * 3.1, 1.7, 1.6]);
-  for (let i = 0; i < 1 + u.hangar; i++) solids.push([-3 + i * 4.4, -5.8, 2.1, 2.6]);
-  if (u.vault) { const sv = (1.6 + u.vault * 0.6) / 2 + 0.2; solids.push([10.5, 4.5, sv, sv]); }
+  const solids = [[-9, -4.5, 2.3, 2.3], [12.2, -5.5, 0.7, 0.7]];
+  for (let i = 0; i < u.quarters; i++) solids.push([-10.6 + i * 3.2, 5.8, 1.6, 1.5]);
+  for (let i = 0; i < 1 + u.hangar; i++) solids.push([-4.6 + i * 4.4, -5.8, 2.1, 2.6]);
+  if (u.vault) { const sv = (1.6 + u.vault * 0.6) / 2 + 0.2; solids.push([11.2, 6.2, sv, sv]); }
   S.fleet.forEach((c, i) => { const [x, z] = pads[i] || [0, 0]; solids.push([x, z, 1.5, 1.5]); });
-  (S.defs || []).forEach((k, i) => { if (k && i < Math.min(8, 2 + 2 * u.defences)) solids.push([DEFP[i][0], DEFP[i][1], 0.8, 0.8]); });
   if (ms.hull === 'fortress') [[-8, -8], [8, -8], [-8, 8], [8, 8]].forEach(([x, z]) => solids.push([x, z * 1.08, 1.3, 1.3]));
   g.userData.solids = solids;
   g.userData.bob = true;

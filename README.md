@@ -30,6 +30,11 @@ Voxel browser game: one upgradeable **main flying base**, a **small fleet** of s
 8. Guard drones (defence Lv 3+) that patrol, chase and shoot (Rhino can shoot them down); streamers walk a yard routine and run inside on alarm; environment-map reflections; How-to-play card (? button, Esc closes).
 9. Objective tracker (NEXT bar), event feed, radar minimap, damage flash/shake, synth sound effects (toggle), adaptive resolution for Chromebooks, local save.
 
+## v0.10: crew characters + organised deck
+- Player and rival crews are realistic rigged humans (the Frontlines model + idle/walk/run, `public/models/`, `src/crew.js`) in an arena jumpsuit of your chosen colour (Crew board) with Frontlines-style tactical gear: chest rig, back plate, jetpack, belt, gloves, knee pads, boots, headset, glowing wrist comm. Falls back to block avatars if the model fails to load.
+- Deck reorganised into zones with floor markings: COMMAND (Radio, Map, Helm), CREW (Crew board, Hire hall, Crew link), OPERATIONS (Hatch, Hangar, Launch, Upgrade), FLIGHT LINE (two neat rows of pads), TRADE (Sky Market, Black Market). Defences moved to hull-flank hardpoints. Cabins in a row, vault and crane moved.
+- Third-person camera no longer clips into crafts/modules; station labels fade with distance; game loop is crash-proof; Mule hull restyled sci-fi.
+
 ## v0.9.1: new look from the design art
 - Mothership rebuilt as a gunmetal dreadnought (layered armour, twin bow prongs, lit window rows, stepped bridge, stern engines) to match the official base-ship art.
 - New "Shuttle pod" craft hull (wedge body, big blue canopy, cyan side strips, top radiator fins, yellow lights, twin rear engines); default for Sparrow, Wisp and Mender; existing light/standard hulls migrate to it.

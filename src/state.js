@@ -120,6 +120,7 @@ export const MSHIPS = {
   carrier: { name: 'Carrier', desc: '+1 launch slot', cost: 450 },
   fortress: { name: 'Fortress', desc: '+50 max hull', cost: 400 },
 };
+export const SUITS = [0xff6a2a, 0x2a6aff, 0x2ad07a, 0xe03a3a, 0xf2c24b, 0x8a4aff, 0xf0f0f0, 0x2a2f38, 0xff4aa8, 0x4ad8ff];
 export const MS_PAINTS = [0x4a5058, 0xd8dce2, 0x6a7a90, 0x3a4a5e, 0xd8dce2, 0x8a3a2a, 0x2a5a3a, 0x4a3a6a, 0xc89a4a, 0x1e2228];
 export const MS_TRIMS = [0x6ad8ff, 0xffd24a, 0x9ef06c, 0xff5a4a, 0xffffff, 0xb48cff];
 export function setMship(S, key, val) {
@@ -251,7 +252,7 @@ export function newState() {
     ],
     defs: Array(8).fill(null), wrecks: [makeWreck(), makeWreck()],
     inv: { fuel: 8 }, heat: 0, boosts: {}, mercs: [mercOffer(), mercOffer(), mercOffer()],
-    feed: [], shield: 50, scrap: 48, mship: { hull: 'cruiser', paint: 0x4a5058, trim: 0x6ad8ff }, podMig: true, decor: Object.fromEntries(Object.keys(ROOMS).map(k => [k, [null, null, null]])),
+    suit: 0xff6a2a, feed: [], shield: 50, scrap: 48, mship: { hull: 'cruiser', paint: 0x4a5058, trim: 0x6ad8ff }, podMig: true, decor: Object.fromEntries(Object.keys(ROOMS).map(k => [k, [null, null, null]])),
     contracts: CONTRACTS.map(c => ({ id: c.id, done: false })),
   };
 }
@@ -260,7 +261,7 @@ export const CONTRACTS = [
   { id: 'outpost', name: 'The Lost Outpost', desc: 'A signal is coming from a drifting platform beyond the cloud shelf. Scout the structure and salvage what you can.', region: 'ash', def: 1, crates: 3, coins: 200, color: 0x7aa0c8 },
   { id: 'convoy', name: 'Derelict Convoy', desc: 'A wrecked cargo convoy is snagged on a storm island. Its guard drones still work.', region: 'mist', def: 3, crates: 5, coins: 420, color: 0xc89a5a },
 ];
-export function migrate(S) { if (!S.podMig) { S.podMig = true; (S.fleet || []).forEach(c => { if (c.parts && (c.parts.hull === 'light' || c.parts.hull === 'standard')) c.parts.hull = 'pod'; }); if (S.mship) S.mship.paint = 0x4a5058; } if (!S.defs) S.defs = Array(8).fill(null); if (!S.wrecks) S.wrecks = [makeWreck(), makeWreck()]; if (!S.inv) S.inv = { fuel: 8 }; if (S.heat == null) S.heat = 0; if (!S.boosts) S.boosts = {}; if (!S.mercs) S.mercs = [mercOffer(), mercOffer(), mercOffer()]; const NM = { pete: ['Rustbucket Crew', 'Loud, sloppy radio — strong signal that leaks landmarks'], bandit: ['Byte Bandits', 'Frequency-hoppers — drifting signal, hide loot, relocate after raids'], grim: ['Grim Syndicate', 'Encrypted, weak signal — hard to trace, fortifies fast'] };
+export function migrate(S) { if (S.suit == null) S.suit = 0xff6a2a; if (!S.podMig) { S.podMig = true; (S.fleet || []).forEach(c => { if (c.parts && (c.parts.hull === 'light' || c.parts.hull === 'standard')) c.parts.hull = 'pod'; }); if (S.mship) S.mship.paint = 0x4a5058; } if (!S.defs) S.defs = Array(8).fill(null); if (!S.wrecks) S.wrecks = [makeWreck(), makeWreck()]; if (!S.inv) S.inv = { fuel: 8 }; if (S.heat == null) S.heat = 0; if (!S.boosts) S.boosts = {}; if (!S.mercs) S.mercs = [mercOffer(), mercOffer(), mercOffer()]; const NM = { pete: ['Rustbucket Crew', 'Loud, sloppy radio — strong signal that leaks landmarks'], bandit: ['Byte Bandits', 'Frequency-hoppers — drifting signal, hide loot, relocate after raids'], grim: ['Grim Syndicate', 'Encrypted, weak signal — hard to trace, fortifies fast'] };
   S.streamers.forEach(x => { if (NM[x.id]) [x.name, x.pers] = NM[x.id]; if (!x.bearings) x.bearings = []; }); if (!S.mship) S.mship = { hull: 'cruiser', paint: 0x4a5058, trim: 0x6ad8ff }; S.fleet.forEach(withParts); if (!S.decor) S.decor = Object.fromEntries(Object.keys(ROOMS).map(k => [k, [null, null, null]])); if (S.shield == null) S.shield = 50; if (S.scrap == null) S.scrap = 48; if (!S.contracts) S.contracts = CONTRACTS.map(c => ({ id: c.id, done: false })); return S; }
 export const shieldMax = S => 50 + 25 * S.upg.defences + (S.defs || []).reduce((a, k) => a + (k && DEFENCES[k].shield || 0), 0);
 export const craftUpScrap = c => 10 * c.lvl;
