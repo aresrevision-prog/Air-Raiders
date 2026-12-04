@@ -7,7 +7,7 @@ import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import './style.css';
 import * as R from './state.js';
 import * as V from './scene.js';
-import { joinCrew } from './net.js';
+import { joinCrew, joinWorld, submitScore, topScores } from './net.js';
 import { loadCrew, makeCrew, crewReady } from './crew.js';
 const seedOf = str => [...String(str)].reduce((a, c) => (a * 31 + c.charCodeAt(0)) | 0, 7);
 const makeAvatar = (color, seed) => crewReady() ? makeCrew(color, seed) : V.blockPerson(color);
@@ -97,7 +97,7 @@ function rebuildInner(force) {
 let baseGroup = null, baseSig = '';
 function rebuildBase(force) {
   const sig = JSON.stringify([S.upg, S.mship, S.defs, S.fleet.map(f => [f.parts, f.partLv, f.paint, f.hp > 0])]);
-  if (sig === baseSig && !force) return; baseSig = sig;
+  if (sig === baseSig && !force) return; baseSig = sig; if (typeof WORLD !== 'undefined' && WORLD) setTimeout(sendShip, 50);
   if (baseGroup) { base.scene.remove(baseGroup); baseGroup.traverse(o => o.isInstancedMesh && o.dispose()); }
   baseGroup = V.flyingBase(S, CT); base.scene.add(baseGroup); base.scene.userData.tagged = null; if (mode === 'walk') placeWalker('deck');
 }
@@ -257,14 +257,14 @@ function updRaid(dt) {
       L.a += dt * 0.55; L.p.set(Math.cos(L.a) * 16, 0, Math.sin(L.a) * 16); L.p.x += L.lamp.x * 0.4; L.p.z += L.lamp.z * 0.4; L.p.y = Math.max(0, r.H(L.p.x, L.p.z)) + 0.05;
       const dir = L.lamp.clone().sub(L.p), ln = dir.length(); L.cone.scale.set(1, ln, 1); L.cone.position.copy(L.p).addScaledVector(dir, 0.5); L.cone.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir.normalize());
       L.spot.position.copy(L.p);
-      if (Math.hypot(r.lead.x - L.p.x, r.lead.z - L.p.z) < 4.8 && r.lead.y < 17) { r.alarm += dt * 32 * r.mods.alarmGain; L.spot.material.color.set(0xff6040); } else L.spot.material.color.set(0xfff2a0);
+      if (Math.hypot(r.lead.x - L.p.x, r.lead.z - L.p.z) < 4.8 && r.lead.y < 17) { r.alarm += dt * 32 * r.mods.alarmGain * (DAYLIGHT < 0.3 ? 1.35 : 1); L.spot.material.color.set(0xff6040); } else L.spot.material.color.set(0xfff2a0);
     });
     // turrets
     const alive = r.fleet.filter(f => f.alive), assault = alive.find(f => f.c.type === 'assault');
     r.turrets.forEach(tu => {
       if (!tu.alive) return;
       if (tu.distracted && r.t < 20) { tu.head.rotation.y += dt * 2; return; }
-      const rad = 18 * r.mods.detect * (r.alarmed ? 1.5 : 1), tp = tu.g.position.clone().setY(tu.g.position.y + 2.9);
+      const rad = 18 * r.mods.detect * (r.alarmed ? 1.5 : 1) * (DAYLIGHT < 0.3 ? 0.75 : 1), tp = tu.g.position.clone().setY(tu.g.position.y + 2.9);
       let tgt = null, best = rad; alive.forEach(f => { const d = f.m.position.distanceTo(tp); if (d < best) { best = d; tgt = f; } });
       if (!tgt) { tu.head.rotation.y += dt * 0.6; tu.eye.material.emissiveIntensity = 1; return; }
       if (assault && Math.random() < 0.5) tgt = assault;
@@ -454,7 +454,7 @@ function updWalk(dt) {
   { // keep the camera out of walls, crafts and modules
     const dir = target.clone().sub(wp), dl = dir.length(); camRay.set(wp, dir.normalize()); camRay.far = dl; camRay.camera = cam;
     const hit = camRay.intersectObject(w.parent, true).find(h => { if (h.object.isSprite || !h.object.visible || h.object.userData.deco || (h.object.material && h.object.material.transparent)) return false; for (let o = h.object; o; o = o.parent) if (o.userData.crew || o === w.av || o.userData.key) return false; return true; });
-    if (hit) target.copy(wp).addScaledVector(dir, Math.max(1.1, hit.distance - 0.4));
+    if (hit) { const dd = Math.max(1.6, hit.distance - 0.4); target.copy(wp).addScaledVector(dir, dd); if (dd < 4) target.y += (4 - dd) * 0.9; }
   }
   cam.position.lerp(target, Math.min(1, dt * 10)); cam.lookAt(wp);
 }
@@ -465,13 +465,13 @@ function interact(k) {
   if (k === 'exit') { walker.pos.set(-3.6, 1, -0.2); walker.yaw = 0; return setMode('walk'); }
   openHolo(k);
 }
-function openHolo(k) { tab = k; holo = true; $('#panel').classList.remove('hide'); $('#holotitle').textContent = STN_NAME[k] || (k === 'build' ? 'Shipyard' : ''); $('#tab').scrollTop = 0; renderUI(); }
+function openHolo(k) { if (k === 'net') loadBoard(); tab = k; holo = true; $('#panel').classList.remove('hide'); $('#holotitle').textContent = STN_NAME[k] || (k === 'build' ? 'Shipyard' : ''); $('#tab').scrollTop = 0; renderUI(); }
 function closeHolo() { holo = false; $('#panel').classList.add('hide'); }
 
 // ---------------- multiplayer (online crews) ----------------
 const NET = { conn: null, code: 'PUBLIC', roster: [], chat: [], remotes: {}, status: 'offline', sendT: 0,
   me: (() => { let id, name; try { id = localStorage.getItem('ar-id'); name = localStorage.getItem('ar-name'); if (!id) { id = Math.random().toString(36).slice(2, 10); localStorage.setItem('ar-id', id); } } catch (e) { id = Math.random().toString(36).slice(2, 10); } return { id, name: name || 'Raider' + Math.floor(Math.random() * 900 + 100), color: [0xff8a3a, 0x3ad0ff, 0xff4a9a, 0x9ef06c, 0xffd24a, 0xb48cff][Math.floor(Math.random() * 6)] }; })() };
-function updOnline() { const b = $('#online'); b.textContent = NET.status === 'online' ? `🌐 ${NET.code} · ${NET.roster.length}` : NET.status === 'offline' ? '🌐 Offline' : '🌐 Connecting…'; b.classList.toggle('on', NET.status === 'online'); $('#hudchat').classList.toggle('hide', !NET.conn); }
+function updOnline() { const b = $('#online'), w = typeof WORLD !== 'undefined' ? WORLD : { status: 'offline', roster: [] }; b.textContent = w.status === 'online' ? `🌐 ${w.roster.length} online${NET.status === 'online' ? ' · ' + NET.code : ''}` : w.status === 'connecting' ? '🌐 Connecting…' : '🌐 Offline'; b.classList.toggle('on', w.status === 'online'); $('#hudchat').classList.toggle('hide', !(NET.conn || (w && w.conn))); }
 function netRefresh() { if (holo && tab === 'net' && !(document.activeElement && document.activeElement.tagName === 'INPUT')) renderUI(); }
 function netJoin() {
   const nm = (($('#netName') || {}).value || NET.me.name).trim().slice(0, 16) || NET.me.name, code = ((($('#netCode') || {}).value || 'PUBLIC').replace(/[^a-z0-9_-]/gi, '').slice(0, 20)) || 'PUBLIC';
@@ -484,8 +484,8 @@ function netJoin() {
   });
 }
 function netLeave() { if (NET.conn) { NET.conn.leave(); NET.conn = null; } Object.values(NET.remotes).forEach(r => r.av.parent && r.av.parent.remove(r.av)); NET.remotes = {}; NET.roster = []; NET.status = 'offline'; updOnline(); }
-function netSend(inp) { const i = inp || $('#netMsg'); if (!i || !NET.conn) return; const t = i.value.trim().slice(0, 140); if (!t) return; const m = { name: NET.me.name, txt: t }; NET.conn.send('chat', m); NET.chat.push(m); i.value = ''; renderChatHUD(); netRefresh(); }
-function renderChatHUD() { $('#hudlog').innerHTML = NET.chat.slice(-5).map(m => `<div><b>${esc(m.name)}:</b> ${esc(m.txt)}</div>`).join(''); }
+function netSend(inp) { const i = inp || $('#netMsg'); if (!i || !(NET.conn || WORLD.conn)) return; const t = i.value.trim().slice(0, 140); if (!t) return; const m = { name: NET.me.name, txt: t }; if (NET.conn) NET.conn.send('chat', m); else { WORLD.conn.send('wchat', m); m.world = true; } NET.chat.push(m); i.value = ''; renderChatHUD(); netRefresh(); }
+function renderChatHUD() { $('#hudlog').innerHTML = NET.chat.slice(-5).map(m => `<div>${m.world ? '<i class="wtag">WORLD</i> ' : ''}<b>${esc(m.name)}:</b> ${esc(m.txt)}</div>`).join(''); }
 function onPos(p) {
   let r = NET.remotes[p.id];
   if (!r) { r = NET.remotes[p.id] = { av: makeAvatar(p.color || 0xff8a3a, seedOf(p.id)), pos: new THREE.Vector3(p.x, p.y, p.z) }; const tg = label(p.name); tg.position.y = 4.1; tg.scale.set(2.6, 0.5, 1); r.av.add(tg); }
@@ -501,9 +501,51 @@ function updNet(dt) {
     else if (r.av.parent) r.av.parent.remove(r.av);
   });
 }
+var WORLD = { conn: null, status: 'offline', roster: [], ships: {}, posT: 0, scoreT: 5, lastShipSend: 0, retry: null, board: [] };
+function worldJoin() {
+  if (WORLD.conn) return; WORLD.status = 'connecting'; updOnline();
+  WORLD.conn = joinWorld({ id: NET.me.id, name: NET.me.name, color: S.suit }, {
+    roster: r => { WORLD.roster = r; updOnline(); if (performance.now() - WORLD.lastShipSend > 3000) sendShip(); netRefresh(); },
+    ship: onShip, spos: p => { const r = WORLD.ships[p.id]; if (r) { r.off.set(p.x, p.y, p.z); r.yaw = p.yaw; r.seen = performance.now(); } },
+    chat: m => { NET.chat.push({ ...m, world: true }); renderChatHUD(); netRefresh(); },
+    status: st => {
+      if (st === 'SUBSCRIBED') { WORLD.status = 'online'; sendShip(); }
+      else if (st === 'CHANNEL_ERROR' || st === 'TIMED_OUT' || st === 'CLOSED') { WORLD.status = 'offline'; const c = WORLD.conn; WORLD.conn = null; try { c && c.leave(); } catch (e) { /* */ } clearTimeout(WORLD.retry); WORLD.retry = setTimeout(worldJoin, 6000); }
+      updOnline(); netRefresh();
+    },
+  });
+}
+const shipCfg = () => ({ upg: S.upg, mship: S.mship, defs: S.defs, fleet: S.fleet.map(f => ({ type: f.type, parts: f.parts, partLv: f.partLv, paint: f.paint, hp: f.hp })) });
+function sendShip() { if (WORLD.status !== 'online' || !WORLD.conn) return; WORLD.lastShipSend = performance.now(); WORLD.conn.send('ship', { id: NET.me.id, name: NET.me.name, cfg: shipCfg() }); }
+const slotOf = id => { const h = Math.abs(seedOf(id)), a = (h % 360) / 360 * Math.PI * 2, r = 150 + h % 60; return new THREE.Vector3(Math.cos(a) * r, -14 + (h % 26), Math.sin(a) * r); };
+function onShip(p) {
+  if (!p || p.id === NET.me.id || !p.cfg) return; const sig = JSON.stringify(p.cfg); let r = WORLD.ships[p.id];
+  if (r && r.sig === sig) { r.seen = performance.now(); return; }
+  if (r) base.scene.remove(r.mesh);
+  try { const mesh = V.flyingBase(p.cfg, CT); mesh.userData.bob = false; const tag = label(`${p.name}'s ship`); tag.scale.set(16, 3, 1); tag.position.y = 15; mesh.add(tag); base.scene.add(mesh);
+    const slot = slotOf(p.id); mesh.position.copy(slot); WORLD.ships[p.id] = { mesh, sig, slot, off: r ? r.off : new THREE.Vector3(), yaw: r ? r.yaw : 0, seen: performance.now() }; } catch (e) { console.warn('bad ship cfg', e); }
+}
+function updWorld(dt) {
+  if (WORLD.status === 'online' && WORLD.conn) {
+    WORLD.posT -= dt; if (WORLD.posT <= 0) { WORLD.posT = mode === 'helm' ? 0.2 : 2; WORLD.conn.send('spos', { id: NET.me.id, x: +baseGroup.position.x.toFixed(1), y: +baseGroup.position.y.toFixed(1), z: +baseGroup.position.z.toFixed(1), yaw: +baseGroup.rotation.y.toFixed(2) }); }
+    WORLD.scoreT -= dt; if (WORLD.scoreT <= 0) { WORLD.scoreT = 30; if (S.rep > 0 || S.raids > 0) submitScore({ id: `${NET.me.id}-${SLOT}`, name: NET.me.name.slice(0, 20), rep: Math.min(1000000, S.rep), raids: Math.min(100000, S.raids), day: Math.min(100000, S.day), ship: R.MSHIPS[S.mship.hull].name }).then(() => {}, () => {}); }
+  }
+  const ids = new Set(WORLD.roster.map(p => p.id)), now = performance.now();
+  Object.entries(WORLD.ships).forEach(([id, r]) => {
+    if (!ids.has(id) && now - r.seen > 8000) { base.scene.remove(r.mesh); delete WORLD.ships[id]; return; }
+    if (mode === 'raid' || mode === 'interior' || mode === 'build') return;
+    const tgt = r.slot.clone().add(r.off); tgt.y += Math.sin(T * 0.6 + r.slot.x) * 0.5; r.mesh.position.lerp(tgt, Math.min(1, dt * 2)); r.mesh.rotation.y += (r.yaw - r.mesh.rotation.y) * Math.min(1, dt * 2); r.mesh.userData.update(T, dt);
+  });
+}
+function loadBoard() { topScores().then(b => { WORLD.board = b; netRefresh(); }, () => {}); }
 function tabNet() {
   const where = { walk: 'on deck', interior: 'below deck', raid: 'raiding', helm: 'at the helm', signal: 'at the radio', title: 'in menu', build: 'in the shipyard' };
-  return `<h2>Crew Link</h2><p class="dim">Play online: everyone who joins the same crew code shares your deck — you'll see each other walking around and can chat. Raids are still solo for now.</p>
+  return `<h2>World &amp; Crew</h2>
+  <div class="card"><div class="kv"><span>World server</span><b class="${WORLD.status === 'online' ? 'ok' : ''}">${WORLD.status === 'online' ? `ONLINE · ${WORLD.roster.length} player${WORLD.roster.length === 1 ? '' : 's'}` : WORLD.status.toUpperCase()}</b></div>
+  <small>You join the public sky automatically. Other players' motherships float around yours; world chat reaches everyone (T to chat).</small>
+  ${WORLD.roster.length ? `<small>${WORLD.roster.slice(0, 12).map(p => esc(p.name) + (p.id === NET.me.id ? ' (you)' : '')).join(' · ')}</small>` : ''}</div>
+  <h3>Global leaderboard</h3><div class="card">${WORLD.board.length ? WORLD.board.map((b, i) => `<div class="kv"><span>${i + 1}. ${esc(b.name)}</span><b>★ ${b.rep} · ${b.raids} raids · ${esc(b.ship || '')}</b></div>`).join('') : '<small>No scores yet — raid to get on the board.</small>'}<small class="dim">Scores are self-reported by each game.</small></div>
+  <h3>Private crew</h3><p class="dim">Play online: everyone who joins the same crew code shares your deck — you'll see each other walking around and can chat. Raids are still solo for now.</p>
   <div class="card"><div class="kv"><span>Status</span><b class="${NET.status === 'online' ? 'ok' : ''}">${NET.status.toUpperCase()}${NET.status === 'online' ? ' · ' + esc(NET.code) : ''}</b></div>
   <small>Your name</small><input id="netName" class="txt" maxlength="16" value="${esc(NET.me.name)}">
   <small>Crew code (share it with friends)</small><input id="netCode" class="txt" maxlength="20" value="${esc(NET.code)}">
@@ -674,11 +716,11 @@ function tabRaid() {
     <b>${CT[c.type].name}</b><span class="role">${CT[c.type].role}</span><span class="dim">${dis ? 'DOWNED' : `${Math.round(c.hp)}/${R.craftMax(c)} hp`} · ${esc(craftOwner(c.id) || 'no crew')}</span></label>`; }).join('')}
   <h3>3 · Approach</h3><div class="chips">${[['stealth', 'Stealth', 'Smaller detection, quieter'], ['distraction', 'Distraction', 'Half the turrets distracted for 20s'], ['assault', 'Assault', 'Turrets weaker, but alarm rises fast']].map(([k, n, d]) => `<button class="chipbtn ${plan.approach === k ? 'sel' : ''}" data-a="approach" data-x="${k}" title="${d}">${n}</button>`).join('')}</div>
   <p class="dim">${{ stealth: 'Stealth: −30% turret detection, −35% alarm gain.', distraction: 'Distraction: half the turrets look away for the first 20 seconds.', assault: 'Assault: turrets start damaged and fire faster; loot −10% (smashed crates).' }[plan.approach]}</p>
-  <p class="dim">Fuel: ${S.inv.fuel || 0} cells · this raid uses ${R.fuelNeed(plan.crafts.length)}${S.boosts.jammer ? ' · 📡 Jammer active' : ''}${S.boosts.overclock ? ' · ⚡ Overclock active' : ''}</p><button class="primary big" data-a="launch" ${plan.crafts.length ? '' : 'disabled'}>🚀 LAUNCH FLEET</button>`}`;
+  <p class="dim">${DAYLIGHT < 0.3 ? '🌙 Night raid: turrets see 25% less, but searchlights trigger alarms 35% faster.' : '☀ Day raid: turrets at full range. Raid at night to slip past them.'}</p><p class="dim">Fuel: ${S.inv.fuel || 0} cells · this raid uses ${R.fuelNeed(plan.crafts.length)}${S.boosts.jammer ? ' · 📡 Jammer active' : ''}${S.boosts.overclock ? ' · ⚡ Overclock active' : ''}</p><button class="primary big" data-a="launch" ${plan.crafts.length ? '' : 'disabled'}>🚀 LAUNCH FLEET</button>`}`;
 }
 const TABFN = { market: tabMarket, black: tabBlack, hire: tabHire, net: tabNet, inside: tabInside, build: tabBuild, base: tabBase, hangar: tabHangar, signals: tabSignals, map: tabMap, crew: tabCrew, raid: tabRaid };
 function renderUI() {
-  $('#stats').innerHTML = `<span>🪙 <b>${S.coins}</b></span><span>★ <b>${S.rep}</b> rep</span><span>Day <b>${S.day}</b></span><span>Hull <b>${S.baseHp}/${R.baseMax(S)}</b></span><span>Shield <b>${S.shield}/${R.shieldMax(S)}</b></span><span>⚙ <b>${S.scrap}</b> scrap</span><span>⛽ <b>${S.inv.fuel || 0}</b></span><span class="${S.heat > 45 ? 'hot' : ''}">🔥 Heat <b>${S.heat}</b></span>`;
+  $('#stats').innerHTML = `<span>🪙 <b>${S.coins}</b></span><span>★ <b>${S.rep}</b> rep</span><span>Day <b>${S.day}</b></span><span>Hull <b>${S.baseHp}/${R.baseMax(S)}</b></span><span id="clock">${clockText()}</span><span>Shield <b>${S.shield}/${R.shieldMax(S)}</b></span><span>⚙ <b>${S.scrap}</b> scrap</span><span>⛽ <b>${S.inv.fuel || 0}</b></span><span class="${S.heat > 45 ? 'hot' : ''}">🔥 Heat <b>${S.heat}</b></span>`;
   const [obj, otab] = objective(); $('#obj').innerHTML = `<span>NEXT</span> ${esc(obj)} <i>→ ${STN_NAME[otab] || ''}</i>`;
   $('#tabs').innerHTML = TABS.map(([k, n]) => `<button class="${k === tab || (tab === 'build' && k === 'hangar') ? 'sel' : ''}" data-a="tab" data-x="${k}">${n}</button>`).join('');
   if (holo) { const st = $('#tab').scrollTop; $('#tab').innerHTML = TABFN[tab](); $('#tab').scrollTop = st; }
@@ -775,6 +817,9 @@ function resize() {
 }
 new ResizeObserver(resize).observe($('#view'));
 const clock = new THREE.Clock(); let T = 0;
+// shared day/night: every player sees the same time (10-minute days, from real clock time)
+const DAY_SEC = 600, tod = () => ((Date.now() / 1000 / DAY_SEC) + 0.3) % 1; let DAYLIGHT = 1, clockT = 0;
+function clockText() { const t = tod(), h = Math.floor(t * 24), m = Math.floor((t * 24 - h) * 60), ph = t < 0.22 || t > 0.8 ? '🌙 Night' : t < 0.3 ? '🌅 Dawn' : t > 0.72 ? '🌇 Dusk' : '☀ Day'; return `${ph} ${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`; }
 // adaptive resolution: drop pixel ratio on slow devices (Chromebooks), raise it back when smooth
 let pAcc = 0, pN = 0, pr = renderer.getPixelRatio();
 function perf(dt) { pAcc += dt; pN++; if (pAcc < 2) return; const fps = pN / pAcc; pAcc = pN = 0;
@@ -793,6 +838,9 @@ function tick() {
   else if (mode === 'interior' && inner) { inner.userData.update(T, dt); updWalk(dt); }
   else if (mode === 'build' && inner) { icontrols.update(); inner.userData.update(T, dt); }
   const c = cur(); V.animateTagged(c.scene, T, dt);
+  if (c.scene.userData.sky) DAYLIGHT = V.applyTime(c.scene, tod(), c.cam.position);
+  clockT -= dt; if (clockT <= 0) { clockT = 1; const ce = $('#clock'); if (ce) ce.textContent = clockText(); }
+  updWorld(dt);
   if (useBloom) { rpass.scene = c.scene; rpass.camera = c.cam; composer.render(); } else renderer.render(c.scene, c.cam);
   
 }
@@ -816,9 +864,9 @@ function pickSlot(n, pause) {
   if (!(pause && n === SLOT)) { if (pause) save(); SLOT = n; S = readSlot(n) || freshState(); save(); resetForState(); }
   startPlay();
 }
-function startPlay() { $('#load').classList.add('hide'); sfx('launch'); setMode('walk'); try { if (!localStorage.getItem('bw-helped')) { localStorage.setItem('bw-helped', '1'); setTimeout(() => showModal(HELP), 300); } } catch (e) { /* */ } }
+function startPlay() { worldJoin(); $('#load').classList.add('hide'); sfx('launch'); setMode('walk'); try { if (!localStorage.getItem('bw-helped')) { localStorage.setItem('bw-helped', '1'); setTimeout(() => showModal(HELP), 300); } } catch (e) { /* */ } }
 function showLoad(pause) { $('#load').classList.remove('hide'); $('#slots').classList.remove('hide'); renderSlots(pause); if (pause) { closeHolo(); mode = 'title'; controls.enabled = true; $('#hud').classList.add('hide'); save(); } }
 let crewDone = false; loadCrew().then(() => { setWalkerAvatar(); }).catch(e => console.warn('crew model failed, using block avatar', e)).finally(() => { crewDone = true; });
 let lp = 0; const lt = setInterval(() => { lp = Math.min(crewDone ? 100 : 92, lp + 9 + Math.random() * 14); $('#lfill').style.width = lp + '%'; if (lp >= 100) { clearInterval(lt); $('.lbar').classList.add('hide'); showLoad(false); } }, 90);
 resize(); renderUI(); setMode('title'); $('#hud').classList.add('hide'); requestAnimationFrame(frame);
-window.__bw = { get S() { return S; }, act, plan, get raid() { return raid; }, get mode() { return mode; }, get sig() { return sig; }, walker, keys };
+window.__bw = { get S() { return S; }, act, plan, get raid() { return raid; }, get mode() { return mode; }, get sig() { return sig; }, walker, keys, onShip: p => onShip(p), WORLD: () => WORLD, shipCfg: () => shipCfg() };

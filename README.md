@@ -30,6 +30,11 @@ Voxel browser game: one upgradeable **main flying base**, a **small fleet** of s
 8. Guard drones (defence Lv 3+) that patrol, chase and shoot (Rhino can shoot them down); streamers walk a yard routine and run inside on alarm; environment-map reflections; How-to-play card (? button, Esc closes).
 9. Objective tracker (NEXT bar), event feed, radar minimap, damage flash/shake, synth sound effects (toggle), adaptive resolution for Chromebooks, local save.
 
+## v0.13: day/night + always-online world
+- Shared day/night cycle from real clock time (10-minute days; same for every player): sky gradient, sun/moon light, stars, moon sprite, cloud tint, fog and reflections all follow `applyTime(scene, tod)`. Header clock. Night raids: turret range −25%, searchlight alarm +35%.
+- Always-online public world (Supabase Realtime channel `air-raiders:world`): auto-joins when you board, auto-reconnects every 6s on drop. Other players' motherships (full custom config) float around yours in the shared sky with name tags and move when they fly at the helm; world chat; online count. Private crew codes still share a deck.
+- Global leaderboard table `air_raiders_leaderboard` (RLS on; public read/upsert, self-reported scores; synced every 30s).
+
 ## v0.12: quality pass on ships, houses, bots
 - All blocks are now bevelled real-size geometry (no more sharp cubes); new `cyl()` + `nozzle()` helpers.
 - Mothership: round main + auxiliary engine nozzles with glowing cores, sensor masts on the bow prongs. Craft jets are real nozzles.

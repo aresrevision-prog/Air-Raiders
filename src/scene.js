@@ -68,9 +68,15 @@ export function makeWorld(opts = {}) {
   const { top = 0x2a64b0, bottom = 0xc4d8e8, fogNear = 60, fogFar = 320, shadow = 40, sea = false, seaY = 0, seaColor = 0x2a78b8 } = opts;
   const scene = new THREE.Scene();
   const sun = new THREE.Vector3(0.55, 0.7, 0.35);
-  scene.add(makeSky(top, bottom, sun));
+  const sky = makeSky(top, bottom, sun); scene.add(sky);
   scene.fog = new THREE.Fog(bottom, fogNear, fogFar);
-  scene.add(new THREE.HemisphereLight(0xdcefff, 0x4d5a3a, 1.05));
+  const hemi = new THREE.HemisphereLight(0xdcefff, 0x4d5a3a, 1.05); scene.add(hemi);
+  // stars + moon for night
+  const sp = new Float32Array(1500 * 3); for (let i = 0; i < 1500; i++) { const u = Math.random() * 2 - 1, a = Math.random() * Math.PI * 2, r = Math.sqrt(1 - u * u); sp.set([Math.cos(a) * r * 470, Math.abs(u) * 470 - 40, Math.sin(a) * r * 470], i * 3); }
+  const sg = new THREE.BufferGeometry(); sg.setAttribute('position', new THREE.BufferAttribute(sp, 3));
+  const stars = new THREE.Points(sg, new THREE.PointsMaterial({ color: 0xffffff, size: 1.6, sizeAttenuation: false, transparent: true, opacity: 0, fog: false, depthWrite: false })); stars.frustumCulled = false; scene.add(stars);
+  const mc = document.createElement('canvas'); mc.width = mc.height = 64; const mg = mc.getContext('2d'), grd = mg.createRadialGradient(32, 32, 4, 32, 32, 32); grd.addColorStop(0, 'rgba(240,244,255,1)'); grd.addColorStop(0.45, 'rgba(225,232,255,.95)'); grd.addColorStop(0.55, 'rgba(180,200,255,.25)'); grd.addColorStop(1, 'rgba(180,200,255,0)'); mg.fillStyle = grd; mg.fillRect(0, 0, 64, 64);
+  const mt = new THREE.CanvasTexture(mc); mt.colorSpace = THREE.SRGBColorSpace; const moon = new THREE.Sprite(new THREE.SpriteMaterial({ map: mt, transparent: true, fog: false, depthWrite: false })); moon.scale.setScalar(36); scene.add(moon);
   const dl = new THREE.DirectionalLight(0xfff0d8, 2.6); dl.position.copy(sun).multiplyScalar(80); dl.castShadow = true;
   dl.shadow.mapSize.set(2048, 2048); Object.assign(dl.shadow.camera, { left: -shadow, right: shadow, top: shadow, bottom: -shadow, near: 1, far: 260 });
   dl.shadow.bias = -0.0004; dl.shadow.normalBias = 0.03; scene.add(dl, dl.target);
@@ -89,11 +95,32 @@ export function makeWorld(opts = {}) {
     for (let j = 0; j < n; j++) { const sp = new THREE.Sprite(pm); const s2 = (14 + Math.random() * 18) * sc; sp.scale.set(s2 * 1.5, s2, 1); sp.position.set((Math.random() - 0.5) * 30 * sc, (Math.random() - 0.5) * 5 * sc, (Math.random() - 0.5) * 18 * sc); c.add(sp); }
     { let x, z; do { x = Math.random() * 600 - 300; z = Math.random() * 600 - 300; } while (!low && Math.hypot(x, z) < 90); c.position.set(x, low ? -55 - Math.random() * 35 : 55 + Math.random() * 60, z); } c.userData.v = 1 + Math.random() * 2; clouds.add(c);
   }
-  scene.add(clouds);
+  scene.add(clouds); scene.userData.cloudMat = pm;
   upd.push((t, dt) => clouds.children.forEach(c => { c.position.x += c.userData.v * dt; if (c.position.x > 300) c.position.x = -300; }));
   scene.userData.update = (t, dt) => upd.forEach(f => f(t, dt));
-  scene.userData.sunLight = dl;
+  scene.userData.sunLight = dl; Object.assign(scene.userData, { sky, hemi, stars, moon, baseIntensity: 2.6 });
   return scene;
+}
+
+// ---------- day / night ----------
+const _c1 = new THREE.Color(), _c2 = new THREE.Color(), DAYT = new THREE.Color(0x2a64b0), DAYB = new THREE.Color(0xc4d8e8), NIGHTT = new THREE.Color(0x040814), NIGHTB = new THREE.Color(0x0c1830), DUSK = new THREE.Color(0xf0864a);
+// tod: 0 = midnight, 0.25 = sunrise, 0.5 = noon, 0.75 = sunset. Returns daylight 0..1.
+export function applyTime(scene, tod, camPos) {
+  const u = scene.userData; if (!u.sky) return 1;
+  const ang = (tod - 0.25) * Math.PI * 2, el = Math.sin(ang), dir = new THREE.Vector3(Math.cos(ang) * 0.75, el, 0.45).normalize();
+  const day = THREE.MathUtils.smoothstep(el, -0.12, 0.28), dusk = Math.exp(-Math.pow(el / 0.2, 2));
+  _c1.copy(NIGHTT).lerp(DAYT, day).lerp(DUSK, dusk * 0.18); _c2.copy(NIGHTB).lerp(DAYB, day).lerp(DUSK, dusk * 0.55);
+  u.sky.material.uniforms.t.value.copy(_c1); u.sky.material.uniforms.b.value.copy(_c2); u.sky.material.uniforms.s.value.copy(el > -0.1 ? dir : dir.clone().negate());
+  if (scene.fog) scene.fog.color.copy(_c2);
+  const dl = u.sunLight, moonDir = dir.clone().negate();
+  if (el > -0.05) { dl.position.copy(dir).multiplyScalar(80); dl.color.setHSL(0.09 - dusk * 0.04, 0.35 + dusk * 0.5, 0.86 - dusk * 0.12); dl.intensity = u.baseIntensity * (0.25 + 0.75 * day) + dusk * 1.1; }
+  else { dl.position.copy(moonDir).multiplyScalar(80); dl.color.set(0x9ab4ff); dl.intensity = 0.85; }
+  u.hemi.intensity = 0.38 + 0.7 * day + dusk * 0.2; u.hemi.color.copy(_c2).lerp(new THREE.Color(0xdcefff), day * 0.6); u.hemi.groundColor.set(day > 0.5 ? 0x4d5a3a : 0x101624);
+  u.stars.material.opacity = Math.max(0, 1 - day * 1.6) * 0.95;
+  if (u.cloudMat) u.cloudMat.color.copy(_c2).lerp(new THREE.Color(0xffffff), 0.35 + day * 0.65).lerp(DUSK, dusk * 0.25); u.moon.visible = el < 0.15;
+  u.moon.position.copy(moonDir).multiplyScalar(420); if (camPos) { u.moon.position.add(camPos); u.stars.position.copy(camPos); u.sky.position.copy(camPos); }
+  if (scene.environment) scene.environmentIntensity = 0.1 + 0.45 * day;
+  return day;
 }
 
 // ---------- terrain island (instanced voxels) ----------
