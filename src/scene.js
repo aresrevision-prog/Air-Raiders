@@ -85,15 +85,15 @@ export const PALETTES = {
   glim: { top: 0x4aa868, side: 0x5e4a3a, edge: 0xcfd59a, h: 1.8, tt: 'grass', st: 'dirt' },
   base: { top: 0x6ab04c, side: 0x7b5a3d, edge: 0x9a8a6a, h: 1, tt: 'grass', st: 'dirt' },
 };
-export function island(R, pal, seed = 1, floating = false) {
+export function island(R, pal, seed = 1, floating = false, flat = 1) {
   const cells = [];
   for (let x = -R; x <= R; x++) for (let z = -R; z <= R; z++) {
     const wob = 1 + n2(x * 0.6, z * 0.6, seed) * 0.12; const d = Math.hypot(x, z) / (R * wob);
     if (d > 1) continue;
-    const h = Math.max(1, Math.round((1 - d * d) * pal.h * 2 + n2(x, z, seed) * pal.h * 0.6 + 1));
+    const h = Math.max(1, Math.round((1 - d * d) * pal.h * 2 * flat + n2(x, z, seed) * pal.h * 0.6 * flat + 1));
     cells.push({ x, z, h, d });
   }
-  const LAY = 3, topM = new THREE.InstancedMesh(GEO, mat(0xffffff, { tex: pal.tt || 'grass' }), cells.length);
+  const LAY = R > 40 ? 2 : 3, topM = new THREE.InstancedMesh(GEO, mat(0xffffff, { tex: pal.tt || 'grass' }), cells.length);
   const sideM = new THREE.InstancedMesh(GEO, mat(0xfffffe, { tex: pal.st || 'dirt' }), cells.length * (LAY + 1));
   let si = 0;
   const m4 = new THREE.Matrix4(), col = new THREE.Color();
@@ -255,8 +255,16 @@ export function flyingBase(S, CT) {
   const engPos = [[-13.8, -5], [-13.8, 5], [13.8, -5], [13.8, 5], [0, -9.5], [0, 9.5]].slice(0, 2 * u.engines);
   engPos.forEach(([x, z]) => { const e = G(); e.position.set(x + Math.sign(x) * 1.2, 1.5, z); box(e, 2, 2, 3, 0, 0, 0, 0x5a5f66); box(e, 1.4, 1.4, 0.3, 0, 0, -1.6, 0x6ad8ff, glow(0x3ac0ff, 3)); const p = G(); p.position.z = 1.7; box(p, 3.6, 0.3, 0.15, 0, 0, 0, 0x2a2a2a); box(p, 0.3, 3.6, 0.15, 0, 0, 0, 0x2a2a2a); e.add(p); upd.push((t, dt) => p.rotation.z += dt * 18); g.add(e); });
   for (let i = 0; i < u.engines + 1; i++) { const c = box(g, 1.6, 2.4, 1.6, -6 + i * 4, -depth - 2.2, 0, 0x8ff0ff, { ...glow(0x3ad0ff, 1.8), transparent: true, opacity: 0.9 }); upd.push(t => { c.rotation.y = t * 0.8 + i; c.position.y = -depth - 2.2 + Math.sin(t * 1.5 + i) * 0.3; }); }
-  // defences
-  [[12, 7.5], [-12, 7.5], [12, -7.5], [-12, -7.5], [5, 7.5], [-5, 7.5]].slice(0, u.defences * 2).forEach(([x, z]) => { const t0 = G(); t0.position.set(x, 1.5, z); box(t0, 1.4, 1, 1.4, 0, 0.5, 0, 0x4a4f56); const hd = G(); hd.position.y = 1.4; box(hd, 1, 0.8, 1, 0, 0, 0, 0x6a7078); box(hd, 0.2, 0.2, 1.4, -0.2, 0, 0.9, 0x222222); box(hd, 0.2, 0.2, 1.4, 0.2, 0, 0.9, 0x222222); t0.add(hd); upd.push(t => hd.rotation.y = Math.sin(t * 0.7 + x) * 1.2); g.add(t0); });
+  // installed defences in deck slots
+  const DEFP = [[-11.6, -7.4], [11.6, -7.4], [-11.6, 7.4], [11.6, 7.4], [3, -7.6], [-2.5, 7.7], [7.5, -7.6], [3.6, 7.7]];
+  (S.defs || []).forEach((k, i) => { if (!k || i >= Math.min(8, 2 + 2 * u.defences)) return; const [x, z] = DEFP[i], t0 = G(); t0.position.set(x, 1, z); box(t0, 1.5, 0.6, 1.5, 0, 0.3, 0, 0x3a4250, { tex: 'metal' }); const hd = G(); hd.position.y = 1.1; t0.add(hd);
+    if (k === 'flak') { box(hd, 1, 0.8, 1, 0, 0, 0, 0x6a7078); [-0.25, 0.25].forEach(o => box(hd, 0.18, 0.18, 1.5, o, 0.1, 0.9, 0x1a1a1a)); }
+    else if (k === 'laser') { box(hd, 0.9, 0.7, 1.2, 0, 0, 0, 0xd8dce2); box(hd, 0.2, 0.2, 1.6, 0, 0.1, 1, 0x6ad8ff, glow(0x3ac0ff, 3)); }
+    else if (k === 'missile') { box(hd, 1.3, 0.9, 1, 0, 0, 0, 0x5a6270); for (let m = 0; m < 4; m++) box(hd, 0.25, 0.25, 0.3, -0.35 + (m % 2) * 0.7, 0.15 - Math.floor(m / 2) * 0.35, 0.55, 0xff5a3a, glow(0xff3a1a, 1.5)); }
+    else if (k === 'pdrone') { const dr = G(); box(dr, 0.5, 0.25, 0.5, 0, 0, 0, 0x6ad8ff, glow(0x3ac0ff, 2)); hd.add(dr); upd.push(t => dr.position.set(Math.cos(t * 2 + i) * 1.2, 1 + Math.sin(t * 3 + i) * 0.3, Math.sin(t * 2 + i) * 1.2)); }
+    else if (k === 'shieldgen') { const sh = new THREE.Mesh(new THREE.IcosahedronGeometry(0.6, 1), new THREE.MeshStandardMaterial({ color: 0x6ad8ff, emissive: 0x2a8aff, emissiveIntensity: 1.6, transparent: true, opacity: 0.75, flatShading: true })); sh.position.y = 0.4; hd.add(sh); }
+    if (k !== 'pdrone' && k !== 'shieldgen') upd.push(t => hd.rotation.y = Math.sin(t * 0.7 + x) * 1.2); else upd.push((t, dt) => hd.rotation.y += dt);
+    g.add(t0); });
   // workshop crane
   if (u.workshop) { box(g, 0.8, 5 + u.workshop, 0.8, 9.5, 3.5 + u.workshop / 2, -5.5, 0xe0a020); const arm = G(); arm.position.set(9.5, 6 + u.workshop, -5.5); box(arm, 0.6, 0.6, 6, 0, 0, 2.4, 0xe0a020); box(arm, 0.08, 2.5, 0.08, 0, -1.3, 5, 0x333333); g.add(arm); upd.push(t => arm.rotation.y = Math.sin(t * 0.3) * 0.6); }
   // vault
@@ -274,11 +282,39 @@ export function flyingBase(S, CT) {
   for (let i = 0; i < 1 + u.hangar; i++) solids.push([-3 + i * 4.4, -5.8, 2.1, 2.6]);
   if (u.vault) { const sv = (1.6 + u.vault * 0.6) / 2 + 0.2; solids.push([10.5, 4.5, sv, sv]); }
   S.fleet.forEach((c, i) => { const [x, z] = pads[i] || [0, 0]; solids.push([x, z, 1.5, 1.5]); });
-  [[12, 7.5], [-12, 7.5], [12, -7.5], [-12, -7.5], [5, 7.5], [-5, 7.5]].slice(0, u.defences * 2).forEach(([x, z]) => solids.push([x, z, 0.8, 0.8]));
+  (S.defs || []).forEach((k, i) => { if (k && i < Math.min(8, 2 + 2 * u.defences)) solids.push([DEFP[i][0], DEFP[i][1], 0.8, 0.8]); });
   if (ms.hull === 'fortress') [[-8, -8], [8, -8], [-8, 8], [8, 8]].forEach(([x, z]) => solids.push([x, z * 1.08, 1.3, 1.3]));
   g.userData.solids = solids;
   g.userData.bob = true;
   g.userData.update = (t, dt) => { upd.forEach(f => f(t, dt)); if (g.userData.bob) { g.position.y = Math.sin(t * 0.6) * 0.5; g.rotation.z = Math.sin(t * 0.4) * 0.01; } };
+  return g;
+}
+
+// ---------- crashed ship (salvage site) ----------
+export function crashedShip(scale = 1) {
+  const g = G(), hull = G(); g.add(hull); hull.rotation.set(0.12, 0.3, -0.22);
+  for (let i = 0; i < 4; i++) box(hull, 16 - i * 2.6, 1, 7 - i * 1.3, i * 0.6, -i, 0, i % 2 ? 0x6a707a : 0x5a6068, { tex: 'metal' });
+  for (let k = 1; k <= 3; k++) box(hull, 1.3, 1.6 - k * 0.2, Math.max(1.2, 7 - k * 2), -8 - k * 1.2, 0.2 - k * 0.4, 0, 0x6a707a, { tex: 'metal' });
+  for (let r = 0; r < 5; r++) box(hull, 0.3, 3.2, 0.3, 3 + r * 1.3, 1.4, 2.6, 0x3a3f46); for (let r = 0; r < 5; r++) box(hull, 0.3, 3.2, 0.3, 3 + r * 1.3, 1.4, -2.6, 0x3a3f46);
+  box(hull, 6, 0.3, 5.6, 5.6, 3, 0, 0x4a4f56, { tex: 'metal' });
+  box(hull, 4, 3, 3, -3, 2, 0, 0x8a8f98, { tex: 'metal' }); box(hull, 3.4, 0.8, 3.2, -3, 3.4, 0, 0x2a2f36);
+  const wing = box(hull, 7, 0.25, 2.2, 1, -0.4, 5.2, 0x7a8088, { tex: 'metal' }); wing.rotation.set(0.35, 0, 0.5);
+  box(hull, 2, 2, 2.4, 8.4, -0.6, -1.6, 0x3a3f46); 
+  [[2, 1.8, 1], [6, 2.6, -1.5], [-4, 3.6, 0.5]].forEach(([x, y, z]) => { const f = box(hull, 0.9, 0.9, 0.9, x, y, z, 0xff7a2a, glow(0xff5a00, 3)); f.userData.pulse = true; });
+  const smoke = []; for (let i = 0; i < 14; i++) { const p = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshStandardMaterial({ color: 0x3a3a3e, transparent: true, opacity: 0.55, roughness: 1 })); p.userData.ph = i / 14; g.add(p); smoke.push(p); }
+  g.userData.update = (t) => smoke.forEach(p => { const ph = (t * 0.25 + p.userData.ph) % 1; p.position.set(2 + Math.sin(ph * 9) * 0.8, 3 + ph * 14, 1 + Math.cos(ph * 7) * 0.8); p.scale.setScalar(0.6 + ph * 3.2); p.material.opacity = 0.55 * (1 - ph); });
+  g.scale.setScalar(scale); return g;
+}
+
+// ---------- sky market platforms (legal bazaar / hidden black market) ----------
+export function marketIsland(black) {
+  const g = G(), isl = island(15, black ? PALETTES.ash : PALETTES.glim, black ? 21 : 13, true); g.add(isl); const H = isl.userData.heightAt;
+  const n = black ? 4 : 6, roofs = [0xd23a2a, 0x2a8ad8, 0xf2b84b];
+  for (let i = 0; i < n; i++) { const a = i / n * Math.PI * 2, x = Math.cos(a) * 8, z = Math.sin(a) * 8, st = G(); st.position.set(x, H(x, z), z); st.rotation.y = -a;
+    box(st, 3, 2, 2.4, 0, 1, 0, black ? 0x3a2a2a : 0xe8e0d0); box(st, 3.6, 0.3, 3, 0, 2.3, 0, black ? 0x5a1a1a : roofs[i % 3]);
+    box(st, 0.5, 0.5, 0.5, 1.2, 2.8, 1.2, black ? 0xff3a2a : 0xffe0a0, glow(black ? 0xff2a1a : 0xffc040, 2.5)); g.add(st); }
+  const h0 = H(0, 0); box(g, 2, 8, 2, 0, h0 + 4, 0, black ? 0x2a2a30 : 0xd8dce2, { tex: 'metal' });
+  const b = box(g, 1.4, 1.4, 1.4, 0, h0 + 8.8, 0, black ? 0xff3a2a : 0x6ad8ff, glow(black ? 0xff2a1a : 0x3ac0ff, 3)); b.userData.pulse = true;
   return g;
 }
 

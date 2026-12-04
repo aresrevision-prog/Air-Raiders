@@ -1,4 +1,4 @@
-# AIR RAIDERS (formerly BLOCKWARS AI) (v0.8)
+# AIR RAIDERS (formerly BLOCKWARS AI) (v0.9)
 
 Voxel browser game: one upgradeable **main flying base**, a **small fleet** of specialised flying machines, and **fictional AI streamers** you locate from clues in their livestreams and then raid.
 
@@ -29,6 +29,16 @@ Voxel browser game: one upgradeable **main flying base**, a **small fleet** of s
 7. **Consequences**: loot becomes coins (Vault and Captain bonuses). Damage carries over to the hangar, and Engineers field-repair after raids. Streamers fortify; GrimByte fortifies twice as fast. ByteBandit relocates after being robbed, so new clues are needed. Retaliation strikes damage the base (reduced by Defences). The day advances and loot regenerates.
 8. Guard drones (defence Lv 3+) that patrol, chase and shoot (Rhino can shoot them down); streamers walk a yard routine and run inside on alarm; environment-map reflections; How-to-play card (? button, Esc closes).
 9. Objective tracker (NEXT bar), event feed, radar minimap, damage flash/shake, synth sound effects (toggle), adaptive resolution for Chromebooks, local save.
+
+## v0.9: economy, multiplayer, wrecks, defences
+- **Online crews** (`src/net.js`): Supabase Realtime broadcast + presence on channel `air-raiders:<crew code>` (project `lakjmdyzuqrwcncxybcw`, publishable key only, no tables, nothing stored). Crewmates on the same code see each other walking on deck (10 Hz position sync, name tags) and chat (T to chat). Raids are still solo; progress is still local, so it is not cheat-proof — make it server-authoritative before adding shared loot.
+- **New craft**: Falcon (interceptor, FIRE), Atlas (heavy hauler, 5 cargo), Phantom (stealth bomber: cloak + FIRE).
+- **Hire hall**: mercenaries (Lv 2–3) for 2 raids, max 2, don't use quarters.
+- **Sky Market** (legal goods, daily prices, fuel cells; raids burn 1 fuel per craft) and **Black Market** (stolen goods from raids sell high but raise **heat**; under-the-counter items: Signal jammer, Overclock chip, Forged transponder). Heat >45 risks Sky Patrol inspections (fine + confiscation). Raid coin payout reduced; most value is now in stolen goods.
+- **Crashed ships**: wreck salvage sites (🛸 targets at the Launch console) guarded by scavenger drones; salvage gives scrap + goods; new wrecks spawn.
+- **Bigger, flatter raid islands** (radius 60, flatness 0.45) and bigger background islands; market and wreck platforms in the sky.
+- **Ship defences**: 5 defence types placed in up to 8 deck slots (Defences upgrade unlocks slots). Defence power reduces counter-attacks and fights random sky-pirate ambushes.
+- **3 save slots** on the load screen (load / new / delete; Esc to switch). Old saves migrate into slot 1.
 
 ## v0.8: walk your ship
 - Load-in screen is the only screen (Board ship / Continue; Esc pauses back to it).

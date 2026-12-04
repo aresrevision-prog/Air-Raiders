@@ -4,14 +4,18 @@ import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment
 import './style.css';
 import * as R from './state.js';
 import * as V from './scene.js';
+import { joinCrew } from './net.js';
 
 const CT = R.CRAFT_TYPES, M = R.MARKS, KEY = 'blockwars-ai-save-v2';
 const $ = s => document.querySelector(s);
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
 // ---------------- state ----------------
-let S = (() => { try { const s = JSON.parse(localStorage.getItem(KEY)); if (s && s.v === 2) return R.migrate(s); } catch (e) { /* ignore */ } const n = R.newState(); R.log(n, 'Welcome aboard, Captain. Intercept a signal, trace it, then launch your fleet.', 'good'); return n; })();
-const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { /* storage unavailable */ } };
+let SLOT = 1; const slotKey = n => 'air-raiders-slot-' + n;
+function readSlot(n) { try { let raw = localStorage.getItem(slotKey(n)); if (!raw && n === 1) raw = localStorage.getItem(KEY); const s = raw && JSON.parse(raw); if (s && s.v === 2) return R.migrate(s); } catch (e) { /* ignore */ } return null; }
+function freshState() { const n = R.migrate(R.newState()); R.log(n, 'Welcome aboard, Captain. Intercept a signal, trace it, then launch your fleet.', 'good'); return n; }
+let S = readSlot(1) || freshState();
+const save = () => { try { localStorage.setItem(slotKey(SLOT), JSON.stringify(S)); } catch (e) { /* storage unavailable */ } };
 let tab = 'base', mode = 'title', holo = false;
 const plan = { target: null, crafts: [], approach: 'stealth' };
 let mapSel = S.streamers[0].id;
@@ -21,7 +25,7 @@ $('#app').innerHTML = `
 <header class="top">
   <div class="brand"><div class="mark">A</div><div><h1>AIR RAIDERS</h1><small>SIGNAL HUNTERS · SEASON 01</small></div></div>
   <div class="stats" id="stats"></div>
-  <div class="tags"><span class="tag">Local save</span><span class="tag">Signals simulated</span><button id="snd" class="ghost"></button><button id="help" class="ghost">?</button><button id="reset" class="ghost">Reset</button></div>
+  <div class="tags"><span class="tag">Local save</span><span class="tag">Signals simulated</span><button id="online" class="ghost">🌐 Offline</button><button id="snd" class="ghost"></button><button id="help" class="ghost">?</button><button id="reset" class="ghost">Reset</button></div>
 </header>
 <div id="view">
   <canvas id="c"></canvas>
@@ -30,9 +34,9 @@ $('#app').innerHTML = `
   <div id="raidUI" class="hide"></div>
   <div id="toast"></div>
   <div id="modal" class="hide"></div>
-  <div id="hud"><div id="obj"></div><div id="prompt"></div><div class="touch" id="walkTouch"><div id="wjoy" class="joy"><div id="wknob" class="knob"></div></div><div class="tbtns"><button id="bJump">JUMP</button><button id="bUse">USE</button></div></div></div>
+  <div id="hud"><div id="obj"></div><div id="prompt"></div><div id="hudchat"><div id="hudlog"></div><input id="hudMsg" maxlength="140" placeholder="T to chat · Enter to send"></div><div class="touch" id="walkTouch"><div id="wjoy" class="joy"><div id="wknob" class="knob"></div></div><div class="tbtns"><button id="bJump">JUMP</button><button id="bUse">USE</button></div></div></div>
   <div id="load"><div class="ltitle"><div class="mark big">A</div><h1>AIR RAIDERS</h1><p>SIGNAL HUNTERS · SEASON 01</p>
-    <div class="lbar"><i id="lfill"></i></div><button class="primary big" id="board" disabled>Loading…</button>
+    <div class="lbar"><i id="lfill"></i></div><div id="slots" class="hide"></div>
     <small>WASD move · drag to look · SPACE jump · SHIFT sprint · E use · Esc menu</small></div></div>
 </div>
 <aside id="panel" class="hide"><div class="holohead"><b id="holotitle"></b><button class="ghost" data-a="closeHolo">✕ Close (Esc)</button></div><nav id="tabs" class="hide"></nav><div id="tab"></div></aside>`;
@@ -62,7 +66,9 @@ base.cam.position.set(30, 17, 30);
 const controls = new OrbitControls(base.cam, canvas);
 Object.assign(controls, { enableDamping: true, autoRotate: true, autoRotateSpeed: 0.45, minDistance: 18, maxDistance: 70, maxPolarAngle: Math.PI * 0.62, enablePan: false });
 controls.target.set(0, 2, 0);
-[[-70, 8, -90, 'mist'], [85, -6, -60, 'glim'], [-40, -12, 110, 'frost'], [120, 15, 60, 'red']].forEach(([x, y, z, p], i) => { const isl = V.island(7 + i * 2, V.PALETTES[p], i + 3, true); isl.position.set(x, y, z); base.scene.add(isl); });
+[[-110, 6, -140, 'mist'], [140, -10, -100, 'glim'], [-90, -18, 170, 'frost'], [190, 12, 90, 'red']].forEach(([x, y, z, p], i) => { const isl = V.island(16 + i * 5, V.PALETTES[p], i + 3, true); isl.position.set(x, y, z); base.scene.add(isl); });
+const decoUpd = []; { const wi = V.island(18, V.PALETTES.ash, 31, true, 0.4); wi.position.set(-60, -30, -95); base.scene.add(wi); const wk = V.crashedShip(1); wk.position.set(-60, -27, -95); base.scene.add(wk); decoUpd.push(t => wk.userData.update(t)); }
+{ const mk = V.marketIsland(false); mk.position.set(75, -4, -55); base.scene.add(mk); const bm = V.marketIsland(true); bm.position.set(-85, -22, 70); base.scene.add(bm); }
 const icam = new THREE.PerspectiveCamera(50, 1, 0.1, 200); icam.position.set(0, 7, 15);
 const icontrols = new OrbitControls(icam, canvas);
 Object.assign(icontrols, { enableDamping: true, minDistance: 7, maxDistance: 20, maxPolarAngle: Math.PI * 0.47, minAzimuthAngle: -1.1, maxAzimuthAngle: 1.1, enablePan: false, enabled: false });
@@ -79,7 +85,7 @@ function rebuildInner(force) {
 }
 let baseGroup = null, baseSig = '';
 function rebuildBase(force) {
-  const sig = JSON.stringify([S.upg, S.mship, S.fleet.map(f => [f.parts, f.partLv, f.paint, f.hp > 0])]);
+  const sig = JSON.stringify([S.upg, S.mship, S.defs, S.fleet.map(f => [f.parts, f.partLv, f.paint, f.hp > 0])]);
   if (sig === baseSig && !force) return; baseSig = sig;
   if (baseGroup) { base.scene.remove(baseGroup); baseGroup.traverse(o => o.isInstancedMesh && o.dispose()); }
   baseGroup = V.flyingBase(S, CT); base.scene.add(baseGroup); base.scene.userData.tagged = null; if (mode === 'walk') placeWalker('deck');
@@ -146,39 +152,42 @@ function updSignal(dt) {
 let raid = null;
 const keys = {}, joy = { x: 0, y: 0, id: null };
 const FORM = [[0, 0, 0], [-4, 0.5, 3.5], [4, 0.5, 3.5], [-8, 1, 7], [8, 1, 7]];
-const targetOf = id => id && id.startsWith('c:') ? R.contractTarget(S, id.slice(2)) : S.streamers.find(x => x.id === id);
+const targetOf = id => !id ? null : id.startsWith('c:') ? R.contractTarget(S, id.slice(2)) : id.startsWith('w:') ? R.wreckTarget(S, id.slice(2)) : S.streamers.find(x => x.id === id);
 function startRaid() {
   const s = targetOf(plan.target), reg = R.region(s.region), mods = R.raidMods(S, plan.crafts, plan.approach);
-  const scene = withEnv(V.makeWorld({ shadow: 44, fogNear: 100, fogFar: 420 })), fx = V.particles(scene);
-  const isl = V.island(30, V.PALETTES[reg.id], hashN(s.id + reg.id) + 11, true); scene.add(isl); const H = (x, z) => isl.userData.heightAt(x, z);
-  (s.contract ? [] : reg.marks).forEach((k, i) => { const a = i / 3 * Math.PI * 2 + 0.9, x = Math.cos(a) * 23, z = Math.sin(a) * 23; const L = V.landmark(k); L.position.set(x, H(x, z), z); L.rotation.y = -a - Math.PI / 2; scene.add(L); });
-  const h0 = H(0, 0), house = V.streamerHouse(s.color, s.def); house.position.y = h0; scene.add(house);
-  const avatar = V.blockPerson(s.color); avatar.position.set(3, h0 + 0.6, 6); scene.add(avatar);
-  const crates = []; for (let i = 0; i < s.crates; i++) { const a = i * 2.39 + 0.4, r = 7 + (i % 3) * 4.5, x = Math.cos(a) * r, z = Math.sin(a) * r; const g = new THREE.Group(); V.box(g, 1.3, 1.1, 1.1, 0, 0.55, 0, 0x9a6a2a); V.box(g, 1.35, 0.25, 1.15, 0, 0.75, 0, 0xffd24a, { emissive: 0xffb000, emissiveIntensity: 1.2 }); g.position.set(x, H(x, z), z); scene.add(g);
+  if (mods.boostJam) mods.alarmGain *= 0.6; if (mods.boostOc) mods.speed *= 1.2;
+  S.inv.fuel -= R.fuelNeed(plan.crafts.length); save();
+  const scene = withEnv(V.makeWorld({ shadow: 64, fogNear: 120, fogFar: 480 })), fx = V.particles(scene);
+  const isl = V.island(60, V.PALETTES[reg.id], hashN(s.id + reg.id) + 11, true, 0.45); scene.add(isl); const H = (x, z) => isl.userData.heightAt(x, z);
+  (s.contract || s.wreck ? [] : reg.marks).forEach((k, i) => { const a = i / 3 * Math.PI * 2 + 0.9, x = Math.cos(a) * 50, z = Math.sin(a) * 50; const L = V.landmark(k); L.position.set(x, H(x, z), z); L.rotation.y = -a - Math.PI / 2; scene.add(L); });
+  const h0 = H(0, 0), house = V.streamerHouse(s.color, s.def); house.position.y = h0; house.scale.setScalar(1.4); scene.add(house);
+  const wk = V.crashedShip(s.wreck ? 1.4 : 0.7); if (s.wreck) { house.visible = false; wk.position.set(0, h0 + 1.6, 0); } else { wk.position.set(42, H(42, -22) + 1, -22); wk.rotation.y = 1.2; } scene.add(wk);
+  const avatar = V.blockPerson(s.color); avatar.position.set(3, h0 + 0.6, 6); scene.add(avatar); if (s.wreck) avatar.visible = false;
+  const crates = []; for (let i = 0; i < s.crates; i++) { const a = i * 2.39 + 0.4, r = 11 + (i % 3) * 7, x = Math.cos(a) * r, z = Math.sin(a) * r; const g = new THREE.Group(); V.box(g, 1.3, 1.1, 1.1, 0, 0.55, 0, 0x9a6a2a); V.box(g, 1.35, 0.25, 1.15, 0, 0.75, 0, 0xffd24a, { emissive: 0xffb000, emissiveIntensity: 1.2 }); g.position.set(x, H(x, z), z); scene.add(g);
     const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.6, 22, 8, 1, true), new THREE.MeshBasicMaterial({ color: 0xffd24a, transparent: true, opacity: 0.22, depthWrite: false, blending: THREE.AdditiveBlending })); beam.position.set(x, g.position.y + 11, z); scene.add(beam);
     crates.push({ g, beam, taken: false }); }
-  const turrets = []; const nT = Math.min(10, s.def * 2);
+  const turrets = []; const nT = s.wreck ? 0 : Math.min(10, s.def * 2);
   for (let i = 0; i < nT; i++) {
-    const a = i / nT * Math.PI * 2 + 0.2, r = 11 + (i % 2) * 7, x = Math.cos(a) * r, z = Math.sin(a) * r, g = new THREE.Group();
+    const a = i / nT * Math.PI * 2 + 0.2, r = 17 + (i % 2) * 11, x = Math.cos(a) * r, z = Math.sin(a) * r, g = new THREE.Group();
     V.box(g, 1.6, 2.4, 1.6, 0, 1.2, 0, 0x4a4f56); const head = new THREE.Group(); head.position.y = 2.9; V.box(head, 1.3, 1, 1.3, 0, 0, 0, 0x6a7078); V.box(head, 0.3, 0.3, 1.8, 0, 0, 1, 0x1a1a1a); const eye = V.box(head, 0.5, 0.3, 0.1, 0, 0.2, 0.66, 0xff3a2a, { emissive: 0xff2010, emissiveIntensity: 2, noTex: true }); g.add(head);
     g.position.set(x, H(x, z), z); scene.add(g);
     let ring = null; if (mods.showRange) { ring = new THREE.Mesh(new THREE.RingGeometry(17.6 * mods.detect, 18 * mods.detect, 48), new THREE.MeshBasicMaterial({ color: 0xff5040, transparent: true, opacity: 0.45, side: THREE.DoubleSide, depthWrite: false })); ring.rotation.x = -Math.PI / 2; ring.position.set(x, g.position.y + 0.3, z); scene.add(ring); }
     turrets.push({ g, head, eye, ring, hp: 3 - (plan.approach === 'assault' ? 1 : 0), cd: 1 + Math.random() * 2, alive: true, distracted: mods.distract && i % 2 === 0 });
   }
   const lights = [];
-  for (let i = 0; i < Math.max(0, s.def - 1); i++) {
-    const a = i * 2.1 + 1, tx = Math.cos(a) * 15, tz = Math.sin(a) * 15, ty = H(tx, tz), tw = new THREE.Group(); V.box(tw, 1.2, 9, 1.2, 0, 4.5, 0, 0x5a5f66); V.box(tw, 1.6, 1, 1.6, 0, 9.4, 0, 0xfff0a0, { emissive: 0xffe060, emissiveIntensity: 3, noTex: true }); tw.position.set(tx, ty, tz); scene.add(tw);
+  for (let i = 0; i < (s.wreck ? 0 : Math.max(0, s.def - 1)); i++) {
+    const a = i * 2.1 + 1, tx = Math.cos(a) * 23, tz = Math.sin(a) * 23, ty = H(tx, tz), tw = new THREE.Group(); V.box(tw, 1.2, 9, 1.2, 0, 4.5, 0, 0x5a5f66); V.box(tw, 1.6, 1, 1.6, 0, 9.4, 0, 0xfff0a0, { emissive: 0xffe060, emissiveIntensity: 3, noTex: true }); tw.position.set(tx, ty, tz); scene.add(tw);
     const cone = new THREE.Mesh(new THREE.ConeGeometry(4.5, 1, 20, 1, true), new THREE.MeshBasicMaterial({ color: 0xfff2a0, transparent: true, opacity: 0.16, depthWrite: false, side: THREE.DoubleSide })); scene.add(cone);
     const spot = new THREE.Mesh(new THREE.CircleGeometry(4.5, 24), new THREE.MeshBasicMaterial({ color: 0xfff2a0, transparent: true, opacity: 0.3, depthWrite: false })); spot.rotation.x = -Math.PI / 2; scene.add(spot);
     lights.push({ lamp: new THREE.Vector3(tx, ty + 9.4, tz), a: Math.random() * 6, cone, spot, p: new THREE.Vector3() });
   }
-  const drones = []; for (let i = 0; i < Math.max(0, s.def - 2); i++) { const m = V.craftMesh('infil', 0xff3a5a); m.scale.setScalar(0.8); scene.add(m); drones.push({ m, a: i * 2.2, hp: 2, alive: true, cd: 2, pos: new THREE.Vector3(14, 12, 0) }); }
-  const home = V.flyingBase(S, CT); home.scale.setScalar(0.7); home.rotation.y = -Math.PI / 2; home.position.set(0, 30, 175); scene.add(home);
-  const ring = new THREE.Mesh(new THREE.TorusGeometry(5.5, 0.35, 10, 40), new THREE.MeshStandardMaterial({ color: 0x7dffb0, emissive: 0x3aff8a, emissiveIntensity: 2 })); ring.position.set(0, 13, 62); scene.add(ring);
-  const fleet = plan.crafts.map((id, i) => { const c = S.fleet.find(f => f.id === id), m = V.craftMesh(c.type, CT[c.type].color); scene.add(m); return { c, m, hp: c.hp, max: R.craftMax(c), alive: true, off: new THREE.Vector3(...FORM[i]), pos: new THREE.Vector3(0, 30, 172).add(new THREE.Vector3(...FORM[i])) }; });
+  const drones = []; for (let i = 0; i < (s.wreck ? s.def + 1 : Math.max(0, s.def - 2)); i++) { const m = V.craftMesh('infil', 0xff3a5a); m.scale.setScalar(0.8); scene.add(m); drones.push({ m, a: i * 2.2, hp: 2, alive: true, cd: 2, pos: new THREE.Vector3(14, 12, 0) }); }
+  const home = V.flyingBase(S, CT); home.scale.setScalar(0.7); home.rotation.y = -Math.PI / 2; home.position.set(0, 30, 230); scene.add(home);
+  const ring = new THREE.Mesh(new THREE.TorusGeometry(5.5, 0.35, 10, 40), new THREE.MeshStandardMaterial({ color: 0x7dffb0, emissive: 0x3aff8a, emissiveIntensity: 2 })); ring.position.set(0, 13, 112); scene.add(ring);
+  const fleet = plan.crafts.map((id, i) => { const c = S.fleet.find(f => f.id === id), m = V.craftMesh(c); scene.add(m); return { c, m, hp: c.hp, max: R.craftMax(c), alive: true, off: new THREE.Vector3(...FORM[i]), pos: new THREE.Vector3(0, 30, 225).add(new THREE.Vector3(...FORM[i])) }; });
   const rope = new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3()]), new THREE.LineBasicMaterial({ color: 0xffe08a })); rope.visible = false; scene.add(rope);
   const cam = new THREE.PerspectiveCamera(58, 1, 0.5, 1200); cam.position.set(14, 40, 200);
-  raid = { s, mods, drones, scrap: 0, wander: new THREE.Vector3(3, 0, 6), scene, fx, H, house, avatar, crates, turrets, lights, home, ring, fleet, rope, cam, phase: 'travel', t: 0, time: mods.time, alarm: 0, alarmed: false, carried: 0, winch: 0, bolts: [], lead: new THREE.Vector3(0, 30, 172), vel: new THREE.Vector3(), visited: false, fireCd: 0 };
+  raid = { s, mods, drones, wk, scrap: 0, wander: new THREE.Vector3(3, 0, 6), scene, fx, H, house, avatar, crates, turrets, lights, home, ring, fleet, rope, cam, phase: 'travel', t: 0, time: mods.time, alarm: 0, alarmed: false, carried: 0, winch: 0, bolts: [], lead: new THREE.Vector3(0, 30, 225), vel: new THREE.Vector3(), visited: false, fireCd: 0 };
   setMode('raid'); renderRaidUI(); sfx('launch'); toast(`Fleet launched from the mothership → ${s.name}`);
 }
 const leadCraft = () => raid.fleet.find(f => f.alive);
@@ -199,13 +208,13 @@ function hitCraft(f, dmg) {
 }
 function updRaid(dt) {
   const r = raid; if (!r) return; r.t += dt; const t = T;
-  r.scene.userData.update(t, dt); r.fx.update(dt); r.home.userData.update(t, dt); r.avatar.userData.anim(t * (r.alarmed ? 2 : 1));
+  r.scene.userData.update(t, dt); r.fx.update(dt); r.wk.userData.update(t); r.home.userData.update(t, dt); r.avatar.userData.anim(t * (r.alarmed ? 2 : 1));
   r.ring.rotation.y += dt; r.ring.material.emissiveIntensity = 1.5 + Math.sin(t * 4);
   r.crates.forEach((c, i) => { if (!c.taken) c.g.children[1].material.emissiveIntensity = 1 + Math.sin(t * 3 + i) * 0.6; });
   const lead = leadCraft();
   if (r.phase === 'travel') {
     const k = Math.min(1, r.t / 3.8), e = k * k * (3 - 2 * k);
-    r.lead.set(0, 30 - 17 * e, 172 - 122 * e); r.vel.set(0, 0, -30);
+    r.lead.set(0, 30 - 17 * e, 225 - 125 * e); r.vel.set(0, 0, -30);
     r.cam.position.lerp(new THREE.Vector3(Math.sin(k * 2) * 18, r.lead.y + 10, r.lead.z + 22), Math.min(1, dt * 3)); r.cam.lookAt(r.lead.x, r.lead.y - 3, r.lead.z - 30);
     if (k >= 1) { r.phase = 'raid'; r.t = 0; r.vel.set(0, 0, 0); toast('Take control! WASD move · SPACE/SHIFT up/down · E pick up · R dock'); }
   } else if (r.phase === 'raid' && lead) {
@@ -216,8 +225,8 @@ function updRaid(dt) {
     const spd = 13 * r.mods.speed * (winching ? 0.45 : 1);
     r.vel.lerp(new THREE.Vector3(ix * spd, 0, iz * spd), Math.min(1, dt * 4));
     r.lead.addScaledVector(r.vel, dt);
-    const d0 = Math.hypot(r.lead.x, r.lead.z); if (d0 > 80) r.lead.multiplyScalar(80 / d0);
-    if (d0 < 32) r.visited = true;
+    const d0 = Math.hypot(r.lead.x, r.lead.z); if (d0 > 140) r.lead.multiplyScalar(140 / d0);
+    if (d0 < 64) r.visited = true;
     const gh = Math.max(0, r.H(r.lead.x, r.lead.z));
     r.lead.y = THREE.MathUtils.clamp(r.lead.y + vy * 9 * dt, gh + 2.2, 34);
     // winch loot
@@ -234,7 +243,7 @@ function updRaid(dt) {
     } else r.winch = Math.max(0, r.winch - dt);
     // searchlights
     r.lights.forEach(L => {
-      L.a += dt * 0.55; L.p.set(Math.cos(L.a) * 11, 0, Math.sin(L.a) * 11); L.p.x += L.lamp.x * 0.4; L.p.z += L.lamp.z * 0.4; L.p.y = Math.max(0, r.H(L.p.x, L.p.z)) + 0.05;
+      L.a += dt * 0.55; L.p.set(Math.cos(L.a) * 16, 0, Math.sin(L.a) * 16); L.p.x += L.lamp.x * 0.4; L.p.z += L.lamp.z * 0.4; L.p.y = Math.max(0, r.H(L.p.x, L.p.z)) + 0.05;
       const dir = L.lamp.clone().sub(L.p), ln = dir.length(); L.cone.scale.set(1, ln, 1); L.cone.position.copy(L.p).addScaledVector(dir, 0.5); L.cone.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir.normalize());
       L.spot.position.copy(L.p);
       if (Math.hypot(r.lead.x - L.p.x, r.lead.z - L.p.z) < 4.8 && r.lead.y < 17) { r.alarm += dt * 32 * r.mods.alarmGain; L.spot.material.color.set(0xff6040); } else L.spot.material.color.set(0xfff2a0);
@@ -255,7 +264,7 @@ function updRaid(dt) {
     r.drones.forEach(d => {
       if (!d.alive) { d.m.position.y = Math.max(-80, d.m.position.y - dt * 14); d.m.rotation.z += dt * 4; return; }
       const dl = d.pos.distanceTo(r.lead), chase = dl < (r.alarmed ? 26 : 15) * r.mods.detect;
-      const goal = chase ? r.lead.clone().add(new THREE.Vector3(Math.sin(t + d.a) * 4, 1.5, Math.cos(t + d.a) * 4)) : new THREE.Vector3(Math.cos(t * 0.4 + d.a) * 15, 12, Math.sin(t * 0.4 + d.a) * 15);
+      const goal = chase ? r.lead.clone().add(new THREE.Vector3(Math.sin(t + d.a) * 4, 1.5, Math.cos(t + d.a) * 4)) : new THREE.Vector3(Math.cos(t * 0.4 + d.a) * 23, 13, Math.sin(t * 0.4 + d.a) * 23);
       d.pos.lerp(goal, Math.min(1, dt * (chase ? 0.9 : 0.6))); d.m.position.copy(d.pos); d.m.lookAt(chase ? r.lead : goal); d.m.userData.update(t, dt);
       if (chase) { r.alarm += dt * 5 * r.mods.alarmGain; d.cd -= dt; if (d.cd <= 0 && dl < 18) { d.cd = r.alarmed ? 1.1 : 1.8; bolt(d.pos, lead.m.position.clone(), 0xff3a5a, false, 28); } }
     });
@@ -324,9 +333,9 @@ function bindTouch() {
   jz.onpointermove = mv; jz.onpointerup = jz.onpointercancel = () => { joy.id = null; joy.x = joy.y = 0; knob.style.transform = ''; };
 }
 function drawRadar() {
-  const cv = $('#radar'); if (!cv || !raid) return; const g = cv.getContext('2d'), r = raid, k = 150 / 170, P = (x, z) => [75 + x * k, 75 + z * k];
+  const cv = $('#radar'); if (!cv || !raid) return; const g = cv.getContext('2d'), r = raid, k = 150 / 300, P = (x, z) => [75 + x * k, 75 + z * k];
   g.clearRect(0, 0, 150, 150); g.fillStyle = '#04101ccc'; g.beginPath(); g.arc(75, 75, 74, 0, 7); g.fill();
-  g.fillStyle = '#3a5a3a'; g.beginPath(); g.arc(75, 75, 30 * k, 0, 7); g.fill();
+  g.fillStyle = '#3a5a3a'; g.beginPath(); g.arc(75, 75, 60 * k, 0, 7); g.fill();
   r.crates.forEach(c => { if (c.taken) return; const [x, y] = P(c.g.position.x, c.g.position.z); g.fillStyle = '#ffd24a'; g.fillRect(x - 2.5, y - 2.5, 5, 5); });
   r.turrets.forEach(t => { if (!t.alive) return; const [x, y] = P(t.g.position.x, t.g.position.z); g.fillStyle = '#ff4a3a'; g.beginPath(); g.arc(x, y, 2.5, 0, 7); g.fill(); });
   r.lights.forEach(L => { const [x, y] = P(L.p.x, L.p.z); g.strokeStyle = '#fff2a088'; g.beginPath(); g.arc(x, y, 4.8 * k, 0, 7); g.stroke(); });
@@ -345,7 +354,7 @@ function renderRaidHUD() {
 function endRaid(success, reason, salvage) {
   const r = raid; if (r.phase === 'done') return; r.phase = 'done';
   const res = { success, reason, approach: plan.approach, crates: success ? r.carried : (salvage || 0), crafts: r.fleet.map(f => ({ id: f.c.id, hp: f.hp })), scrap: r.scrap };
-  const out = r.s.contract ? R.resolveContract(S, r.s.id, res) : R.resolveRaid(S, r.s.id, res); save();
+  const out = r.s.contract ? R.resolveContract(S, r.s.id, res) : r.s.wreck ? R.resolveWreck(S, r.s.id, res) : R.resolveRaid(S, r.s.id, res); save();
   plan.crafts = plan.crafts.filter(id => S.fleet.find(f => f.id === id).hp > 0);
   showModal(`<h2 class="${success ? 'ok' : 'bad'}">${success ? 'RAID COMPLETE' : 'RAID FAILED'}</h2><p>${esc(reason)}</p><ul>${out.lines.map(l => `<li>${esc(l)}</li>`).join('')}</ul>
     <p class="dim">Fleet returned to the mothership. Repair damaged craft in the Hangar and spend loot on upgrades.</p><button class="primary" data-a="home">Return to mothership</button>`);
@@ -370,8 +379,8 @@ function updHelm(dt) {
 }
 
 // ---------------- walking on the ship ----------------
-const STN_NAME = { helm: 'Helm', base: 'Upgrade terminal', hangar: 'Hangar terminal', signals: 'Radio console', map: 'Map table', crew: 'Crew board', raid: 'Launch console', hatch: 'Hatch below deck', exit: 'Ladder to deck', inside: 'Room terminal' };
-const DECK_STATIONS = [['helm', -6.2, -3.0], ['hangar', 0.5, -2.4], ['raid', 3.8, -0.6], ['hatch', 6.8, -2.4], ['base', 11.8, -2.6], ['crew', -6.4, 0.4], ['map', -4.6, 4.2], ['signals', -5.2, 7.4]];
+const STN_NAME = { market: 'Sky Market', black: 'Black Market', hire: 'Hire hall', net: 'Crew link', helm: 'Helm', base: 'Upgrade terminal', hangar: 'Hangar terminal', signals: 'Radio console', map: 'Map table', crew: 'Crew board', raid: 'Launch console', hatch: 'Hatch below deck', exit: 'Ladder to deck', inside: 'Room terminal' };
+const DECK_STATIONS = [['helm', -6.2, -3.0], ['hangar', 0.5, -2.4], ['raid', 3.8, -0.6], ['hatch', 6.8, -2.4], ['base', 11.8, -2.6], ['crew', -6.4, 0.4], ['map', -4.6, 4.2], ['signals', -5.2, 7.4], ['market', 11.9, 1.9], ['black', 9.6, 7.8], ['hire', -3.4, -1.7], ['net', -11.6, 7.8]];
 const ROOM_STATIONS = [['exit', 0, 6.0], ['inside', -6.2, 5.4]];
 function label(text) {
   const c = document.createElement('canvas'); c.width = 512; c.height = 96; const g = c.getContext('2d');
@@ -385,7 +394,7 @@ function stationMesh(key) {
   const ring = new THREE.Mesh(new THREE.RingGeometry(0.9, 1.15, 32), new THREE.MeshBasicMaterial({ color: 0x4ad8ff, transparent: true, opacity: 0.35, depthWrite: false })); ring.rotation.x = -Math.PI / 2; ring.position.y = 0.03; g.add(ring);
   const lb = label(STN_NAME[key]); lb.position.y = 2.75; g.add(lb); g.userData = { key, ring }; return g;
 }
-const walker = { av: V.blockPerson(0x2a6aa0), pos: new THREE.Vector3(-2, 1, -1), vy: 0, yaw: 0.9, pitch: 0.38, stations: [], near: null, useWas: false };
+const walker = { av: V.blockPerson(0x2a6aa0), pos: new THREE.Vector3(-0.8, 1, -1.4), vy: 0, yaw: 0.9, pitch: 0.38, stations: [], near: null, useWas: false };
 let lookDrag = null;
 function placeWalker(where) {
   const inRoom = where === 'room';
@@ -411,7 +420,7 @@ function updWalk(dt) {
   const jump = !busy && (keys.Space || keys.jump);
   if (jump && w.pos.y <= w.floor + 0.001) w.vy = 6.5;
   w.vy -= 18 * dt; w.pos.y = Math.max(w.floor, w.pos.y + w.vy * dt); if (w.pos.y === w.floor) w.vy = 0;
-  w.av.position.copy(w.pos);
+  w.av.position.copy(w.pos); w.moving = len > 0.05;
   if (len > 0.05) { w.av.rotation.y = Math.atan2(mx, mz); w.av.userData.anim(T * (keys.ShiftLeft ? 2 : 1.4)); } else w.av.userData.anim(0);
   // nearest station
   let near = null, nd = 2.3; w.stations.forEach(st => { const d = Math.hypot(st.position.x - w.pos.x, st.position.z - w.pos.z); st.userData.ring.material.opacity = 0.35; if (d < nd) { nd = d; near = st; } });
@@ -433,6 +442,51 @@ function interact(k) {
 }
 function openHolo(k) { tab = k; holo = true; $('#panel').classList.remove('hide'); $('#holotitle').textContent = STN_NAME[k] || (k === 'build' ? 'Shipyard' : ''); $('#tab').scrollTop = 0; renderUI(); }
 function closeHolo() { holo = false; $('#panel').classList.add('hide'); }
+
+// ---------------- multiplayer (online crews) ----------------
+const NET = { conn: null, code: 'PUBLIC', roster: [], chat: [], remotes: {}, status: 'offline', sendT: 0,
+  me: (() => { let id, name; try { id = localStorage.getItem('ar-id'); name = localStorage.getItem('ar-name'); if (!id) { id = Math.random().toString(36).slice(2, 10); localStorage.setItem('ar-id', id); } } catch (e) { id = Math.random().toString(36).slice(2, 10); } return { id, name: name || 'Raider' + Math.floor(Math.random() * 900 + 100), color: [0xff8a3a, 0x3ad0ff, 0xff4a9a, 0x9ef06c, 0xffd24a, 0xb48cff][Math.floor(Math.random() * 6)] }; })() };
+function updOnline() { const b = $('#online'); b.textContent = NET.status === 'online' ? `🌐 ${NET.code} · ${NET.roster.length}` : NET.status === 'offline' ? '🌐 Offline' : '🌐 Connecting…'; b.classList.toggle('on', NET.status === 'online'); $('#hudchat').classList.toggle('hide', !NET.conn); }
+function netRefresh() { if (holo && tab === 'net' && !(document.activeElement && document.activeElement.tagName === 'INPUT')) renderUI(); }
+function netJoin() {
+  const nm = (($('#netName') || {}).value || NET.me.name).trim().slice(0, 16) || NET.me.name, code = ((($('#netCode') || {}).value || 'PUBLIC').replace(/[^a-z0-9_-]/gi, '').slice(0, 20)) || 'PUBLIC';
+  netLeave(); NET.me.name = nm; NET.code = code.toUpperCase(); try { localStorage.setItem('ar-name', nm); } catch (e) { /* */ }
+  NET.status = 'connecting'; updOnline();
+  NET.conn = joinCrew(NET.code, NET.me, {
+    pos: onPos, roster: r => { NET.roster = r; updOnline(); netRefresh(); },
+    chat: m => { NET.chat.push(m); renderChatHUD(); netRefresh(); sfx('click'); },
+    status: st => { NET.status = st === 'SUBSCRIBED' ? 'online' : st === 'CLOSED' ? 'offline' : 'connecting'; if (st === 'CHANNEL_ERROR' || st === 'TIMED_OUT') { toast('Could not connect to the crew link', true); NET.status = 'offline'; } if (st === 'SUBSCRIBED') toast(`Joined crew ${NET.code}`); updOnline(); netRefresh(); },
+  });
+}
+function netLeave() { if (NET.conn) { NET.conn.leave(); NET.conn = null; } Object.values(NET.remotes).forEach(r => r.av.parent && r.av.parent.remove(r.av)); NET.remotes = {}; NET.roster = []; NET.status = 'offline'; updOnline(); }
+function netSend(inp) { const i = inp || $('#netMsg'); if (!i || !NET.conn) return; const t = i.value.trim().slice(0, 140); if (!t) return; const m = { name: NET.me.name, txt: t }; NET.conn.send('chat', m); NET.chat.push(m); i.value = ''; renderChatHUD(); netRefresh(); }
+function renderChatHUD() { $('#hudlog').innerHTML = NET.chat.slice(-5).map(m => `<div><b>${esc(m.name)}:</b> ${esc(m.txt)}</div>`).join(''); }
+function onPos(p) {
+  let r = NET.remotes[p.id];
+  if (!r) { r = NET.remotes[p.id] = { av: V.blockPerson(p.color || 0xff8a3a), pos: new THREE.Vector3(p.x, p.y, p.z) }; const tg = label(p.name); tg.position.y = 4.1; tg.scale.set(2.6, 0.5, 1); r.av.add(tg); }
+  r.tgt = new THREE.Vector3(p.x, p.y, p.z); r.yaw = p.yaw; r.mode = p.mode; r.moving = p.mv; r.seen = performance.now();
+}
+function updNet(dt) {
+  if (!NET.conn || NET.status !== 'online') return;
+  NET.sendT -= dt; if (NET.sendT <= 0) { NET.sendT = 0.1; NET.conn.send('pos', { id: NET.me.id, name: NET.me.name, color: NET.me.color, mode, x: +walker.pos.x.toFixed(2), y: +walker.pos.y.toFixed(2), z: +walker.pos.z.toFixed(2), yaw: +walker.av.rotation.y.toFixed(2), mv: !!walker.moving }); }
+  const now = performance.now();
+  Object.entries(NET.remotes).forEach(([id, r]) => {
+    if (now - r.seen > 6000) { if (r.av.parent) r.av.parent.remove(r.av); delete NET.remotes[id]; return; }
+    if (mode === 'walk' && r.mode === 'walk') { if (r.av.parent !== baseGroup) baseGroup.add(r.av); r.pos.lerp(r.tgt, Math.min(1, dt * 10)); r.av.position.copy(r.pos); r.av.rotation.y = r.yaw; r.av.userData.anim(r.moving ? T * 1.4 : 0); }
+    else if (r.av.parent) r.av.parent.remove(r.av);
+  });
+}
+function tabNet() {
+  const where = { walk: 'on deck', interior: 'below deck', raid: 'raiding', helm: 'at the helm', signal: 'at the radio', title: 'in menu', build: 'in the shipyard' };
+  return `<h2>Crew Link</h2><p class="dim">Play online: everyone who joins the same crew code shares your deck — you'll see each other walking around and can chat. Raids are still solo for now.</p>
+  <div class="card"><div class="kv"><span>Status</span><b class="${NET.status === 'online' ? 'ok' : ''}">${NET.status.toUpperCase()}${NET.status === 'online' ? ' · ' + esc(NET.code) : ''}</b></div>
+  <small>Your name</small><input id="netName" class="txt" maxlength="16" value="${esc(NET.me.name)}">
+  <small>Crew code (share it with friends)</small><input id="netCode" class="txt" maxlength="20" value="${esc(NET.code)}">
+  <div class="row"><button class="primary" data-a="netJoin">${NET.conn ? 'Rejoin' : 'Join crew'}</button>${NET.conn ? '<button data-a="netLeave">Leave</button>' : ''}</div></div>
+  ${NET.conn ? `<h3>Crew online (${NET.roster.length})</h3>${NET.roster.map(p => `<div class="kv"><span>● ${esc(p.name)}${p.id === NET.me.id ? ' (you)' : ''}</span><b>${p.id === NET.me.id ? where[mode] || '' : (NET.remotes[p.id] ? where[NET.remotes[p.id].mode] || '' : '')}</b></div>`).join('')}
+  <h3>Chat</h3><div class="card chatlog">${NET.chat.slice(-12).map(m => `<div><b>${esc(m.name)}:</b> ${esc(m.txt)}</div>`).join('') || '<small>No messages yet.</small>'}</div>
+  <div class="row"><input id="netMsg" class="txt" maxlength="140" placeholder="Message your crew"><button data-a="netSend">Send</button></div>` : ''}`;
+}
 
 // ---------------- modes ----------------
 function setMode(m) {
@@ -464,6 +518,27 @@ function objective() {
   if (!S.raids) return ['Plan a raid and launch your fleet', 'raid'];
   if (S.coins >= 150) return ['Spend loot: upgrade the base, fleet or crew', 'base'];
   return ['Trace a tougher signal and raid again', 'signals'];
+}
+function goodsRows(black) {
+  return Object.entries(R.GOODS).filter(([, g]) => g.legal !== black).map(([k, g]) => { const have = S.inv[k] || 0, bp = R.buyPrice(S, k), sp = R.sellPrice(S, k), trend = R.priceMul(S, k);
+    return `<div class="card"><div class="row"><b>${g.name}</b><span class="role">${trend > 1.05 ? '▲ high' : trend < 0.95 ? '▼ low' : '— avg'}</span><span class="dim">hold: ${have}</span></div>
+    <div class="row">${g.legal ? `<button data-a="${black ? 'bm' : 'mk'}" data-x="buy:${k}" ${S.coins < bp ? 'disabled' : ''}>Buy · ${bp}🪙</button>` : ''}<button data-a="${black ? 'bm' : 'mk'}" data-x="sell:${k}" ${have ? '' : 'disabled'}>Sell · ${sp}🪙</button></div></div>`; }).join('');
+}
+function tabMarket() {
+  return `<h2>Sky Market</h2><p class="dim">Licensed traders on the bazaar island. Prices change every day. Fuel cells power raids (1 per craft launched).</p>${goodsRows(false)}
+  <p class="dim">Stolen goods in hold: ${R.stolenCount(S)} — legal traders refuse them.</p>`;
+}
+function tabBlack() {
+  return `<h2>Black Market</h2><p class="dim">A shady contact on the hidden red-lantern platform. Stolen goods sell high here, but every sale raises your <b>heat</b> (now ${S.heat}). High heat brings Sky Patrol inspections: fines and confiscation.</p>
+  <div class="bar"><i style="width:${S.heat}%;background:${S.heat > 45 ? '#ff6a4d' : '#f2c24b'}"></i></div>${goodsRows(true)}
+  <h3>Under the counter</h3>${Object.entries(R.BLACK_ITEMS).map(([k, it]) => `<div class="card"><div class="row"><b>${it.name}</b>${S.boosts[k] ? '<span class="ok">ACTIVE</span>' : ''}</div><small>${it.desc}</small><button data-a="bmItem" data-x="${k}" ${S.coins < it.cost || S.boosts[k] ? 'disabled' : ''}>Buy · ${it.cost}🪙</button></div>`).join('')}`;
+}
+function tabHire() {
+  const mercs = S.crew.filter(m => m.merc);
+  return `<h2>Hire Hall</h2><p class="dim">Experienced specialists for hire. They join for 2 raids and don't need quarters (max 2 at once). Assign them to craft on the Crew board.</p>
+  ${mercs.length ? `<h3>On contract</h3>${mercs.map(m => `<div class="card"><div class="row"><b>${R.CREW_ROLES[m.role].icon} ${esc(m.name)}</b><span class="role">${R.CREW_ROLES[m.role].name}</span>${pips(m.lvl)}</div><small>${m.raidsLeft} raid(s) left</small></div>`).join('')}` : ''}
+  <h3>Available</h3>${S.mercs.map(m => `<div class="card"><div class="row"><b>${R.CREW_ROLES[m.role].icon} ${esc(m.name)}</b><span class="role">${R.CREW_ROLES[m.role].name}</span>${pips(m.lvl)}</div><small>${R.CREW_ROLES[m.role].desc}</small>
+    <button data-a="hire" data-x="${m.id}" ${S.coins < m.fee ? 'disabled' : ''}>Hire for 2 raids · ${m.fee}🪙</button></div>`).join('') || '<p class="dim">No one available. New faces arrive every few days.</p>'}`;
 }
 function tabInside() {
   const r = R.ROOMS[room], l = S.upg[r.upg], dec = S.decor[room];
@@ -505,6 +580,9 @@ function tabBase() {
   <div class="kv"><span>Scrap</span><b>${S.scrap} ⚙ (used for craft refits)</b></div>
   <div class="kv"><span>Fleet</span><b>${S.fleet.length} / ${R.maxOwned(S)} craft · launch ${R.launchSlots(S)}</b></div>
   <button class="primary" data-a="helm">🛞 Take the helm — fly the mothership</button>
+  <h3>Ship defences · power ${R.defPower(S)}</h3><p class="dim">Defences fight off sky-pirate ambushes and rival counter-attacks. Upgrade Defences for more slots (${R.defSlots(S)}/8).</p>
+  ${Array.from({ length: 8 }, (_, i) => { const k = S.defs[i], lock = i >= R.defSlots(S); return `<div class="card ${lock ? 'off' : ''}"><div class="row"><b>Slot ${i + 1}: ${lock ? '🔒 locked' : k ? R.DEFENCES[k].name : 'empty'}</b>${k && !lock ? `<button class="ghost" data-a="def" data-x="${i}:">Remove</button>` : ''}</div>
+    ${lock ? '' : `<div class="chips">${Object.entries(R.DEFENCES).map(([dk, d]) => `<button class="chipbtn ${dk === k ? 'sel' : ''}" data-a="def" data-x="${i}:${dk}" ${S.coins < d.cost && dk !== k ? 'disabled' : ''} title="power ${d.power}${d.shield ? ', +' + d.shield + ' shield' : ''}">${d.name} · ${d.cost}🪙</button>`).join('')}</div>`}</div>`; }).join('')}
   <h3>Sky contracts</h3>${R.CONTRACTS.map(c => { const done = S.contracts.find(x => x.id === c.id).done; return `<div class="card"><div class="row"><b>📜 ${esc(c.name)}</b>${done ? '<span class="ok">DONE</span>' : `<span class="role">Def ${c.def}</span>`}</div><small>${esc(c.desc)}</small>${done ? '' : `<button data-a="contract" data-x="${c.id}">Plan contract · ${c.coins}🪙 reward</button>`}</div>`; }).join('')}
   <h3>Upgrades</h3>
   <div class="grid">${Object.entries(R.UPGRADES).map(([k, u]) => { const l = S.upg[k], max = l >= R.UPG_MAX; return `<div class="card up">
@@ -547,15 +625,15 @@ function tabMap() {
 }
 function blob(g) { const pts = []; for (let i = 0; i < 9; i++) { const a = i / 9 * Math.PI * 2, r = 42 + Math.sin(i * 2.3 + g.x) * 8; pts.push([g.x + Math.cos(a) * r * 1.15, g.y + Math.sin(a) * r * 0.8]); } return 'M' + pts.map(p => p.map(n => n.toFixed(1)).join(',')).join('L') + 'Z'; }
 function tabCrew() {
-  return `<h2>Crew</h2><p class="dim">${S.crew.length}/${R.crewCap(S)} crew. Assign specialists to craft — roles only help on raids when aboard a launched craft.</p>
-  ${S.crew.map(m => `<div class="card"><div class="row"><b>${R.CREW_ROLES[m.role].icon} ${esc(m.name)}</b><span class="role">${R.CREW_ROLES[m.role].name}</span>${pips(m.lvl)}</div><small>${R.CREW_ROLES[m.role].desc}</small>
+  return `<h2>Crew</h2><p class="dim">${S.crew.filter(m => !m.merc).length}/${R.crewCap(S)} crew (+ hired mercs). Assign specialists to craft — roles only help on raids when aboard a launched craft.</p>
+  ${S.crew.map(m => `<div class="card"><div class="row"><b>${R.CREW_ROLES[m.role].icon} ${esc(m.name)}${m.merc ? ' <span class="role">merc</span>' : ''}</b><span class="role">${R.CREW_ROLES[m.role].name}</span>${pips(m.lvl)}</div><small>${R.CREW_ROLES[m.role].desc}</small>
     <div class="row"><select data-a="assign" data-x="${m.id}"><option value="">— unassigned —</option>${S.fleet.map(c => `<option value="${c.id}" ${m.craft === c.id ? 'selected' : ''}>${CT[c.type].name} (${CT[c.type].role})</option>`).join('')}</select>
     ${m.lvl < 3 ? `<button data-a="train" data-x="${m.id}" ${S.coins < R.trainCost(m) ? 'disabled' : ''}>Train · ${R.trainCost(m)}🪙</button>` : ''}</div></div>`).join('')}
   <h3>Recruits available</h3>${S.offers.map(o => `<div class="card"><div class="row"><b>${R.CREW_ROLES[o.role].icon} ${esc(o.name)}</b><span class="role">${R.CREW_ROLES[o.role].name}</span></div><small>${R.CREW_ROLES[o.role].desc}</small>
-    <button data-a="recruit" data-x="${o.id}" ${S.coins < R.recruitCost(S) || S.crew.length >= R.crewCap(S) ? 'disabled' : ''}>${S.crew.length >= R.crewCap(S) ? 'Quarters full' : `Recruit · ${R.recruitCost(S)}🪙`}</button></div>`).join('')}`;
+    <button data-a="recruit" data-x="${o.id}" ${S.coins < R.recruitCost(S) || S.crew.filter(m => !m.merc).length >= R.crewCap(S) ? 'disabled' : ''}>${S.crew.filter(m => !m.merc).length >= R.crewCap(S) ? 'Quarters full' : `Recruit · ${R.recruitCost(S)}🪙`}</button></div>`).join('')}`;
 }
 function tabRaid() {
-  const located = [...S.streamers.filter(s => s.located), ...R.CONTRACTS.map(c => R.contractTarget(S, c.id)).filter(Boolean).map(c => ({ ...c, id: 'c:' + c.id }))];
+  const located = [...S.streamers.filter(s => s.located), ...R.CONTRACTS.map(c => R.contractTarget(S, c.id)).filter(Boolean).map(c => ({ ...c, id: 'c:' + c.id })), ...S.wrecks.map(w => ({ ...R.wreckTarget(S, w.id), id: 'w:' + w.id }))];
   if (plan.target && !located.find(s => s.id === plan.target)) plan.target = null;
   if (!plan.target && located[0]) plan.target = located[0].id;
   plan.crafts = plan.crafts.filter(id => { const c = S.fleet.find(f => f.id === id); return c && c.hp > 0; }).slice(0, R.launchSlots(S));
@@ -563,19 +641,19 @@ function tabRaid() {
   const s = targetOf(plan.target), cap = plan.crafts.reduce((a, id) => a + R.craftCargo(S.fleet.find(f => f.id === id)), 0);
   return `<h2>Raid Planning</h2>
   ${!located.length ? '<div class="card"><b>No targets yet.</b><small>Decode signal clues → take relay bearings → pin the region on the Map.</small><button data-a="tab" data-x="signals">Go to Signals</button></div>' : `
-  <h3>1 · Target</h3><div class="chips">${located.map(x => `<button class="chipbtn ${x.id === plan.target ? 'sel' : ''}" data-a="target" data-x="${x.id}">${x.contract ? '📜 ' : ''}${esc(x.name)}</button>`).join('')}</div>
-  <div class="card">${s.contract ? `<b>📜 Contract: ${esc(s.name)}</b><small>${esc(s.desc)}</small><div class="kv"><span>Reward</span><b>${s.coins}🪙 + scrap</b></div>` : ''}<div class="kv"><span>Location</span><b>${R.region(s.region).name}</b></div><div class="kv"><span>Defences</span><b>Lv ${s.def} · ${Math.min(10, s.def * 2)} turrets${s.def > 1 ? ` · ${s.def - 1} searchlight${s.def > 2 ? 's' : ''}` : ''}${s.def > 2 ? ` · ${s.def - 2} drone${s.def > 3 ? 's' : ''}` : ''}</b></div>
-    <div class="kv"><span>Loot</span><b>${s.contract ? `${s.crates} salvage crates` : `${s.crates} crates × ~${s.value}🪙`}</b></div>${S.upg.nav >= 2 && !s.contract ? `<div class="kv"><span>Alert</span><b>${['Calm', 'Wary', 'Suspicious', 'Paranoid'][s.alert]}</b></div>` : ''}</div>
+  <h3>1 · Target</h3><div class="chips">${located.map(x => `<button class="chipbtn ${x.id === plan.target ? 'sel' : ''}" data-a="target" data-x="${x.id}">${x.contract ? '📜 ' : x.wreck ? '🛸 ' : ''}${esc(x.name)}</button>`).join('')}</div>
+  <div class="card">${s.contract ? `<b>📜 Contract: ${esc(s.name)}</b><small>${esc(s.desc)}</small><div class="kv"><span>Reward</span><b>${s.coins}🪙 + scrap</b></div>` : ''}${s.wreck ? `<b>🛸 ${esc(s.name)}</b><small>${esc(s.desc)}</small><div class="kv"><span>Guards</span><b>${s.def + 1} scavenger drone${s.def ? 's' : ''}</b></div>` : ''}<div class="kv"><span>Location</span><b>${R.region(s.region).name}</b></div>${s.wreck ? '' : `<div class="kv"><span>Defences</span><b>Lv ${s.def} · ${Math.min(10, s.def * 2)} turrets${s.def > 1 ? ` · ${s.def - 1} searchlight${s.def > 2 ? 's' : ''}` : ''}${s.def > 2 ? ` · ${s.def - 2} drone${s.def > 3 ? 's' : ''}` : ''}</b></div>`}
+    <div class="kv"><span>Loot</span><b>${s.contract || s.wreck ? `${s.crates} salvage crates` : `${s.crates} crates × ~${s.value}🪙`}</b></div>${S.upg.nav >= 2 && !s.contract && !s.wreck ? `<div class="kv"><span>Alert</span><b>${['Calm', 'Wary', 'Suspicious', 'Paranoid'][s.alert]}</b></div>` : ''}</div>
   <h3>2 · Fleet (${plan.crafts.length}/${R.launchSlots(S)} slots · cargo ${cap})</h3>
   ${S.fleet.map(c => { const on = plan.crafts.includes(c.id), dis = c.hp <= 0; return `<label class="pick ${on ? 'on' : ''} ${dis ? 'off' : ''}"><input type="checkbox" data-a="pickCraft" data-x="${c.id}" ${on ? 'checked' : ''} ${dis ? 'disabled' : ''}>
     <b>${CT[c.type].name}</b><span class="role">${CT[c.type].role}</span><span class="dim">${dis ? 'DOWNED' : `${Math.round(c.hp)}/${R.craftMax(c)} hp`} · ${esc(craftOwner(c.id) || 'no crew')}</span></label>`; }).join('')}
   <h3>3 · Approach</h3><div class="chips">${[['stealth', 'Stealth', 'Smaller detection, quieter'], ['distraction', 'Distraction', 'Half the turrets distracted for 20s'], ['assault', 'Assault', 'Turrets weaker, but alarm rises fast']].map(([k, n, d]) => `<button class="chipbtn ${plan.approach === k ? 'sel' : ''}" data-a="approach" data-x="${k}" title="${d}">${n}</button>`).join('')}</div>
   <p class="dim">${{ stealth: 'Stealth: −30% turret detection, −35% alarm gain.', distraction: 'Distraction: half the turrets look away for the first 20 seconds.', assault: 'Assault: turrets start damaged and fire faster; loot −10% (smashed crates).' }[plan.approach]}</p>
-  <button class="primary big" data-a="launch" ${plan.crafts.length ? '' : 'disabled'}>🚀 LAUNCH FLEET</button>`}`;
+  <p class="dim">Fuel: ${S.inv.fuel || 0} cells · this raid uses ${R.fuelNeed(plan.crafts.length)}${S.boosts.jammer ? ' · 📡 Jammer active' : ''}${S.boosts.overclock ? ' · ⚡ Overclock active' : ''}</p><button class="primary big" data-a="launch" ${plan.crafts.length ? '' : 'disabled'}>🚀 LAUNCH FLEET</button>`}`;
 }
-const TABFN = { inside: tabInside, build: tabBuild, base: tabBase, hangar: tabHangar, signals: tabSignals, map: tabMap, crew: tabCrew, raid: tabRaid };
+const TABFN = { market: tabMarket, black: tabBlack, hire: tabHire, net: tabNet, inside: tabInside, build: tabBuild, base: tabBase, hangar: tabHangar, signals: tabSignals, map: tabMap, crew: tabCrew, raid: tabRaid };
 function renderUI() {
-  $('#stats').innerHTML = `<span>🪙 <b>${S.coins}</b></span><span>★ <b>${S.rep}</b> rep</span><span>Day <b>${S.day}</b></span><span>Hull <b>${S.baseHp}/${R.baseMax(S)}</b></span><span>Shield <b>${S.shield}/${R.shieldMax(S)}</b></span><span>⚙ <b>${S.scrap}</b> scrap</span>`;
+  $('#stats').innerHTML = `<span>🪙 <b>${S.coins}</b></span><span>★ <b>${S.rep}</b> rep</span><span>Day <b>${S.day}</b></span><span>Hull <b>${S.baseHp}/${R.baseMax(S)}</b></span><span>Shield <b>${S.shield}/${R.shieldMax(S)}</b></span><span>⚙ <b>${S.scrap}</b> scrap</span><span>⛽ <b>${S.inv.fuel || 0}</b></span><span class="${S.heat > 45 ? 'hot' : ''}">🔥 Heat <b>${S.heat}</b></span>`;
   const [obj, otab] = objective(); $('#obj').innerHTML = `<span>NEXT</span> ${esc(obj)} <i>→ ${STN_NAME[otab] || ''}</i>`;
   $('#tabs').innerHTML = TABS.map(([k, n]) => `<button class="${k === tab || (tab === 'build' && k === 'hangar') ? 'sel' : ''}" data-a="tab" data-x="${k}">${n}</button>`).join('');
   if (holo) { const st = $('#tab').scrollTop; $('#tab').innerHTML = TABFN[tab](); $('#tab').scrollTop = st; }
@@ -604,11 +682,16 @@ const ACTIONS = {
   pin: x => { const err = R.pinRegion(S, mapSel, x); if (!err) { toast('Target located! Plan your raid.'); plan.target = mapSel; } return err; },
   target: x => { plan.target = x; },
   approach: x => { plan.approach = x; },
-  launch: () => { if (!plan.target || !plan.crafts.length) return 'Choose a target and craft'; startRaid(); },
+  launch: () => { if (!plan.target || !plan.crafts.length) return 'Choose a target and craft'; const need = R.fuelNeed(plan.crafts.length); if ((S.inv.fuel || 0) < need) return `Need ${need} fuel cells (have ${S.inv.fuel || 0}) — buy at the Sky Market`; startRaid(); },
   contract: x => { plan.target = 'c:' + x; openHolo('raid'); },
   helm: () => { closeHolo(); startHelm(); },
   dock: () => stopHelm(),
-  rest: () => { S.day++; S.shield = R.shieldMax(S); S.streamers.forEach(x => { if (x.crates < x.maxCrates) x.crates++; x.alert = Math.max(0, x.alert - 1); }); S.fleet.forEach(f => { if (f.hp > 0) f.hp = Math.min(R.craftMax(f), f.hp + 10 + 5 * S.upg.workshop); }); R.log(S, `Day ${S.day}: the crew rested. Rival crews restocked their vaults.`); },
+  def: x => { const [i, k] = x.split(':'); return R.placeDef(S, +i, k || null); },
+  mk: x => { const [side, k] = x.split(':'); return R.trade(S, k, side, false); },
+  bm: x => { const [side, k] = x.split(':'); return R.trade(S, k, side, true); },
+  bmItem: x => R.buyBlack(S, x), hire: x => R.hireMerc(S, x),
+  netJoin: () => netJoin(), netLeave: () => netLeave(), netSend: () => netSend(),
+  rest: () => { R.newDay(S); S.shield = R.shieldMax(S); S.streamers.forEach(x => { if (x.crates < x.maxCrates) x.crates++; x.alert = Math.max(0, x.alert - 1); }); S.fleet.forEach(f => { if (f.hp > 0) f.hp = Math.min(R.craftMax(f), f.hp + 10 + 5 * S.upg.workshop); }); R.log(S, `Day ${S.day}: the crew rested. Rival crews restocked their vaults.`); },
   closeModal: () => { $('#modal').className = 'hide'; },
   abort: () => endRaid(false, 'Raid aborted — fleet retreated'),
   home: () => { $('#modal').className = 'hide'; setMode('walk'); },
@@ -644,7 +727,7 @@ const HELP = `<h2 class="ok">HOW TO PLAY</h2><ol class="help">
   <li><b>Upgrade terminal, Hangar terminal, Crew board, Helm, Hatch</b> — spend loot on your base, fleet and crew. Bigger targets fight back harder.</li></ol>
   <p class="dim">Rival crews, signals and chatter are simulated locally. Progress saves on this device.</p><button class="primary" data-a="closeModal">Let's raid</button>`;
 $('#help').onclick = () => showModal(HELP);
-$('#reset').onclick = () => { if (confirm('Reset all Air Raiders progress on this device?')) { S = R.newState(); R.log(S, 'New season started.', 'good'); plan.crafts = []; plan.target = null; save(); rebuildBase(true); renderUI(); } };
+$('#reset').onclick = () => { if (confirm(`Reset save slot ${SLOT}? This can't be undone.`)) { S = freshState(); R.log(S, 'New season started.', 'good'); save(); resetForState(); } };
 
 // stream clicking
 const ray = new THREE.Raycaster(), ptr = new THREE.Vector2(); let downAt = null;
@@ -655,7 +738,7 @@ canvas.addEventListener('pointermove', e => {
   if (!lookDrag) { lookDrag = [e.clientX, e.clientY]; return; }
   walker.yaw -= (e.clientX - lookDrag[0]) * 0.006; walker.pitch = THREE.MathUtils.clamp(walker.pitch + (e.clientY - lookDrag[1]) * 0.004, 0.05, 1.2); lookDrag = [e.clientX, e.clientY];
 });
-addEventListener('keydown', e => { if (e.target.tagName === 'INPUT' && e.target.type !== 'range') return; if (e.code === 'Escape') { if (!$('#modal').classList.contains('hide') && mode !== 'raid') $('#modal').className = 'hide'; else if (mode === 'signal') act('leave'); else if (mode === 'helm') act('dock'); else if (mode === 'build') act('tab', 'hangar'); else if (holo) act('closeHolo'); else if (mode === 'walk' || mode === 'interior') showLoad(true); } if (e.code === 'KeyE' && (mode === 'walk' || mode === 'interior')) keys.use = true; if (mode === 'title') return; keys[e.code] = true; if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) e.preventDefault(); });
+addEventListener('keydown', e => { if (e.target.tagName === 'INPUT' && e.target.type !== 'range') return; if (e.code === 'Escape') { if (!$('#modal').classList.contains('hide') && mode !== 'raid') $('#modal').className = 'hide'; else if (mode === 'signal') act('leave'); else if (mode === 'helm') act('dock'); else if (mode === 'build') act('tab', 'hangar'); else if (holo) act('closeHolo'); else if (mode === 'walk' || mode === 'interior') showLoad(true); } if (e.code === 'KeyE' && (mode === 'walk' || mode === 'interior')) keys.use = true; if (e.code === 'KeyT' && NET.conn && (mode === 'walk' || mode === 'interior') && !holo) { e.preventDefault(); $('#hudMsg').focus(); return; } if (mode === 'title') return; keys[e.code] = true; if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) e.preventDefault(); });
 addEventListener('keyup', e => { keys[e.code] = false; if (e.code === 'KeyE') keys.use = false; });
 addEventListener('blur', () => Object.keys(keys).forEach(k => keys[k] = false));
 
@@ -673,7 +756,7 @@ function perf(dt) { pAcc += dt; pN++; if (pAcc < 2) return; const fps = pN / pAc
   if (np !== pr) { pr = np; renderer.setPixelRatio(pr); resize(); } }
 canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); toast('Graphics context lost — reload the page', true); });
 function frame() {
-  const dt = Math.min(clock.getDelta(), 0.1); T += dt; perf(dt);
+  const dt = Math.min(clock.getDelta(), 0.1); T += dt; perf(dt); updNet(dt); if (mode !== 'raid' && mode !== 'interior' && mode !== 'build') decoUpd.forEach(f => f(T));
   if (mode === 'title' || mode === 'walk' || mode === 'helm') { if (mode === 'walk') { baseGroup.userData.update(T, dt); updWalk(dt); } else if (mode === 'helm') { const y = baseGroup.position.y; baseGroup.userData.update(T, dt); baseGroup.position.y = y; updHelm(dt); } else { controls.update(); baseGroup.userData.update(T, dt); } base.scene.userData.update(T, dt); }
   else if (mode === 'signal') { baseGroup.userData.update(T, dt); updWalk(dt); base.scene.userData.update(T, dt); updSignal(dt);  } else if (mode === 'raid') updRaid(dt);
   else if (mode === 'interior' && inner) { inner.userData.update(T, dt); updWalk(dt); }
@@ -690,8 +773,20 @@ function frame() {
   jz.onpointerdown = e => { joy.id = e.pointerId; jz.setPointerCapture(e.pointerId); mv(e); }; jz.onpointermove = mv;
   jz.onpointerup = jz.onpointercancel = () => { joy.id = null; joy.x = joy.y = 0; knob.style.transform = ''; };
 })();
-function showLoad(pause) { $('#load').classList.remove('hide'); const b = $('#board'); b.disabled = false; b.textContent = pause ? '▶ Resume' : (S.raids || S.day > 1 ? '▶ Continue' : '▶ Board ship'); if (pause) { closeHolo(); mode = 'title'; controls.enabled = true; $('#hud').classList.add('hide'); } }
-$('#board').onclick = () => { $('#load').classList.add('hide'); sfx('launch'); walker.av.parent || baseGroup.add(walker.av); setMode('walk'); try { if (!localStorage.getItem('bw-helped')) { localStorage.setItem('bw-helped', '1'); setTimeout(() => showModal(HELP), 300); } } catch (e) { /* */ } };
-let lp = 0; const lt = setInterval(() => { lp = Math.min(100, lp + 9 + Math.random() * 14); $('#lfill').style.width = lp + '%'; if (lp >= 100) { clearInterval(lt); showLoad(false); } }, 90);
+function renderSlots(pause) {
+  $('#slots').innerHTML = [1, 2, 3].map(n => { const d = readSlot(n), cur = pause && n === SLOT;
+    return `<div class="slot ${cur ? 'cur' : ''}"><div><b>SLOT ${n}${cur ? ' · current' : ''}</b><small>${d ? `Day ${d.day} · ${d.coins}🪙 · ${R.MSHIPS[(d.mship || {}).hull || 'cruiser'].name} · ${d.fleet.length} craft` : 'Empty — new game'}</small></div>
+      <div class="row"><button class="primary" data-slot="${n}">${cur ? 'Resume' : d ? 'Load' : 'New game'}</button>${d ? `<button class="ghost" data-del="${n}">Delete</button>` : ''}</div></div>`; }).join('');
+  $('#slots').querySelectorAll('[data-slot]').forEach(b => b.onclick = () => pickSlot(+b.dataset.slot, pause));
+  $('#slots').querySelectorAll('[data-del]').forEach(b => b.onclick = () => { const n = +b.dataset.del; if (!confirm(`Delete save slot ${n}? This can't be undone.`)) return; try { localStorage.removeItem(slotKey(n)); if (n === 1) localStorage.removeItem(KEY); } catch (e) { /* */ } if (pause && n === SLOT) { S = freshState(); resetForState(); } renderSlots(pause); });
+}
+function resetForState() { plan.target = null; plan.crafts = []; mapSel = S.streamers[0].id; sig = null; walker.pos.set(-0.8, 1, -1.4); rebuildBase(true); renderUI(); }
+function pickSlot(n, pause) {
+  if (!(pause && n === SLOT)) { if (pause) save(); SLOT = n; S = readSlot(n) || freshState(); save(); resetForState(); }
+  startPlay();
+}
+function startPlay() { $('#load').classList.add('hide'); sfx('launch'); setMode('walk'); try { if (!localStorage.getItem('bw-helped')) { localStorage.setItem('bw-helped', '1'); setTimeout(() => showModal(HELP), 300); } } catch (e) { /* */ } }
+function showLoad(pause) { $('#load').classList.remove('hide'); $('#slots').classList.remove('hide'); renderSlots(pause); if (pause) { closeHolo(); mode = 'title'; controls.enabled = true; $('#hud').classList.add('hide'); save(); } }
+let lp = 0; const lt = setInterval(() => { lp = Math.min(100, lp + 9 + Math.random() * 14); $('#lfill').style.width = lp + '%'; if (lp >= 100) { clearInterval(lt); $('.lbar').classList.add('hide'); showLoad(false); } }, 90);
 resize(); renderUI(); setMode('title'); $('#hud').classList.add('hide'); requestAnimationFrame(frame);
 window.__bw = { get S() { return S; }, act, plan, get raid() { return raid; }, get mode() { return mode; }, get sig() { return sig; }, walker, keys };
