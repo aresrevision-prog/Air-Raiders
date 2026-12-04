@@ -114,8 +114,8 @@ export const MSHIPS = {
   carrier: { name: 'Carrier', desc: '+1 launch slot', cost: 450 },
   fortress: { name: 'Fortress', desc: '+50 max hull', cost: 400 },
 };
-export const MS_PAINTS = [0x6a7a90, 0x3a4a5e, 0xd8dce2, 0x8a3a2a, 0x2a5a3a, 0x4a3a6a, 0xc89a4a, 0x1e2228];
-export const MS_TRIMS = [0xffd24a, 0x6ad8ff, 0x9ef06c, 0xff5a4a, 0xffffff, 0xb48cff];
+export const MS_PAINTS = [0xd8dce2, 0x6a7a90, 0x3a4a5e, 0xd8dce2, 0x8a3a2a, 0x2a5a3a, 0x4a3a6a, 0xc89a4a, 0x1e2228];
+export const MS_TRIMS = [0x6ad8ff, 0xffd24a, 0x9ef06c, 0xff5a4a, 0xffffff, 0xb48cff];
 export function setMship(S, key, val) {
   if (key === 'hull') { if (S.mship.hull === val) return 'Already this design'; const e = spend(S, MSHIPS[val].cost); if (e) return e; const was = S.mship.hull; S.mship.hull = val; if (was === 'fortress') S.baseHp = Math.min(S.baseHp, baseMax(S)); log(S, `Mothership rebuilt as a ${MSHIPS[val].name}`, 'good'); return null; }
   S.mship[key] = val; return null;
@@ -161,7 +161,7 @@ export function newState() {
       { id: 'bandit', name: 'Byte Bandits', pers: 'Frequency-hoppers — drifting signal, hide loot, relocate after raids', bearings: [], diff: 'Medium', region: 'isles', def: 2, crates: 4, maxCrates: 5, value: 160, color: 0x3fe0c0, clues: [], located: false, alert: 0 },
       { id: 'grim', name: 'Grim Syndicate', pers: 'Encrypted, weak signal — hard to trace, fortifies fast', bearings: [], diff: 'Hard', region: 'ash', def: 3, crates: 5, maxCrates: 6, value: 240, color: 0x9a7bff, clues: [], located: false, alert: 0 },
     ],
-    feed: [], shield: 50, scrap: 48, mship: { hull: 'cruiser', paint: 0x6a7a90, trim: 0xffd24a }, decor: Object.fromEntries(Object.keys(ROOMS).map(k => [k, [null, null, null]])),
+    feed: [], shield: 50, scrap: 48, mship: { hull: 'cruiser', paint: 0xd8dce2, trim: 0x6ad8ff }, decor: Object.fromEntries(Object.keys(ROOMS).map(k => [k, [null, null, null]])),
     contracts: CONTRACTS.map(c => ({ id: c.id, done: false })),
   };
 }

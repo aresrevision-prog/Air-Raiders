@@ -122,12 +122,12 @@ function updSignal(dt) {
   g.lock = ok ? g.lock + dt / 1.6 : Math.max(0, g.lock - dt * 0.8);
   const fr = $('#freq'); if (fr) fr.textContent = g.f.toFixed(1); const lk = $('#lock'); if (lk) lk.style.width = Math.min(100, g.lock * 100) + '%';
   const cv = $('#scope'); if (cv) {
-    const c = cv.getContext('2d'), W = cv.width, H = cv.height; c.fillStyle = '#04110a'; c.fillRect(0, 0, W, H);
-    c.strokeStyle = '#0f3a22'; c.lineWidth = 1; for (let x = 0; x < W; x += 40) { c.beginPath(); c.moveTo(x, 0); c.lineTo(x, H); c.stroke(); } for (let y = 0; y < H; y += 38) { c.beginPath(); c.moveTo(0, y); c.lineTo(W, y); c.stroke(); }
-    c.strokeStyle = ok ? '#9ef06c' : '#3aff8a'; c.lineWidth = 2; c.shadowColor = '#3aff8a'; c.shadowBlur = 8; c.beginPath();
+    const c = cv.getContext('2d'), W = cv.width, H = cv.height; c.fillStyle = '#03101a'; c.fillRect(0, 0, W, H);
+    c.strokeStyle = '#0f2a3a'; c.lineWidth = 1; for (let x = 0; x < W; x += 40) { c.beginPath(); c.moveTo(x, 0); c.lineTo(x, H); c.stroke(); } for (let y = 0; y < H; y += 38) { c.beginPath(); c.moveTo(0, y); c.lineTo(W, y); c.stroke(); }
+    c.strokeStyle = ok ? '#bff4ff' : '#4ad8ff'; c.lineWidth = 2; c.shadowColor = '#4ad8ff'; c.shadowBlur = 8; c.beginPath();
     const amp = H * 0.32 * ({ Easy: 1, Medium: 0.8, Hard: 0.6 }[g.s.diff]);
     for (let x = 0; x < W; x++) { const y = H / 2 + Math.sin(x * 0.06 + g.t * 7) * amp * clarity + Math.sin(x * 0.17 - g.t * 3) * amp * 0.25 * clarity + (Math.random() - 0.5) * H * 0.7 * (1 - clarity); x ? c.lineTo(x, y) : c.moveTo(x, y); }
-    c.stroke(); c.shadowBlur = 0; c.fillStyle = '#9ef06c'; c.font = '12px monospace'; c.fillText(`SIGNAL ${Math.round(clarity * 100)}%`, 10, 18);
+    c.stroke(); c.shadowBlur = 0; c.fillStyle = '#4ad8ff'; c.font = '12px monospace'; c.fillText(`SIGNAL ${Math.round(clarity * 100)}%`, 10, 18);
   }
   if (g.lock >= 1) {
     g.lock = 0; g.target = 10 + Math.random() * 80;

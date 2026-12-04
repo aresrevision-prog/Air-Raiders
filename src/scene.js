@@ -43,7 +43,7 @@ export function makeSky(top, bottom, sunDir) {
 }
 
 export function makeWorld(opts = {}) {
-  const { top = 0x3f86d8, bottom = 0xcbe6ff, fogNear = 60, fogFar = 320, shadow = 40, sea = false, seaY = 0, seaColor = 0x2a78b8 } = opts;
+  const { top = 0x16407e, bottom = 0xb4d4f0, fogNear = 60, fogFar = 320, shadow = 40, sea = false, seaY = 0, seaColor = 0x2a78b8 } = opts;
   const scene = new THREE.Scene();
   const sun = new THREE.Vector3(0.55, 0.7, 0.35);
   scene.add(makeSky(top, bottom, sun));
@@ -204,16 +204,16 @@ const DECOR_B = {
 };
 function turbine(g, x, z, lvl) { const t = G(); t.position.set(x, 2.4, z); box(t, 2.6, 2.6, 1.2, 0, 0, 0, 0x5a5f66); const f = G(); for (let i = 0; i < 4; i++) { const b = G(); b.rotation.z = i * Math.PI / 2; box(b, 0.4, 1.1, 0.1, 0, 0.6, 0, 0xc0c4c8); f.add(b); } f.position.z = 0.65; f.userData.spinZ = 6 + lvl * 2; t.add(f); box(t, 0.6, 0.6, 0.6, 0, 0, 0.7, 0x6ad8ff, glow(0x3ac0ff, 3)); g.add(t); }
 export function roomScene(room, lvl, decor, extra = {}) {
-  const scene = new THREE.Scene(); scene.background = new THREE.Color(0x0e1420);
+  const scene = new THREE.Scene(); scene.background = new THREE.Color(0x070b13);
   scene.add(new THREE.HemisphereLight(0xffeedd, 0x332a22, 0.9));
   const dl = new THREE.DirectionalLight(0xbfe0ff, 1.6); dl.position.set(-4, 10, -12); dl.castShadow = true; dl.shadow.mapSize.set(1024, 1024); Object.assign(dl.shadow.camera, { left: -10, right: 10, top: 10, bottom: -10 }); scene.add(dl);
-  const pl = new THREE.PointLight(0xffc880, 40, 30, 1.6); pl.position.set(0, 6.2, 1); scene.add(pl);
+  const pl = new THREE.PointLight(0xd8ecff, 40, 30, 1.6); pl.position.set(0, 6.2, 1); scene.add(pl);
   const g = G(); scene.add(g);
-  const wall = room === 'vault' || room === 'armoury' ? 0x8a8f98 : room === 'engine' ? 0x5a5f66 : 0x9a7a55;
-  box(g, 16, 0.4, 14, 0, -0.2, 0, 0x8a6a45, { tex: 'planks' }); box(g, 16, 8, 0.4, 0, 4, -7, wall); box(g, 0.4, 8, 14, -8, 4, 0, wall); box(g, 0.4, 8, 14, 8, 4, 0, wall);
+  const wall = room === 'engine' ? 0x4a5260 : room === 'vault' ? 0x7a808a : 0x8a93a2;
+  box(g, 16, 0.4, 14, 0, -0.2, 0, 0x3a4250, { tex: 'metal' }); [-5, 5].forEach(x => box(g, 0.12, 0.05, 13.6, x, 0.02, 0, 0x4ad8ff, glow(0x4ad8ff, 2))); box(g, 16, 8, 0.4, 0, 4, -7, wall); box(g, 0.4, 8, 14, -8, 4, 0, wall); box(g, 0.4, 8, 14, 8, 4, 0, wall);
   for (let x = -6; x <= 6; x += 4) box(g, 0.5, 8, 0.6, x, 4, -6.8, 0x5a5f66);
   [[-4, 4.5], [4, 4.5]].forEach(([x, y]) => { box(g, 2.6, 2, 0.1, x, y, -6.75, 0x9fd8ff, { emissive: 0x6ab8ff, emissiveIntensity: 1.2, noTex: true }); box(g, 2.8, 0.2, 0.3, x, y - 1.05, -6.7, 0x4a4f56); });
-  box(g, 16, 0.4, 0.6, 0, 7.8, -6.7, 0x4a4f56);
+  box(g, 16, 0.4, 0.6, 0, 7.8, -6.7, 0x4a4f56); box(g, 15.6, 0.08, 0.1, 0, 7.55, -6.35, 0x4ad8ff, glow(0x4ad8ff, 2)); [-7.75, 7.75].forEach(x => box(g, 0.1, 0.08, 13.4, x, 7.55, 0, 0x4ad8ff, glow(0x4ad8ff, 2)));
   // machinery: grows with the room's upgrade level
   const L = Math.max(0, lvl);
   if (room === 'bridge') { box(g, 4, 1.2, 1.4, 0, 0.6, -4.2, 0x4a4f56); box(g, 3.6, 0.1, 1, 0, 1.25, -4.1, 0x6affd0, glow(0x3affb0, 1.2)); const w = G(); w.position.set(0, 1.9, -3.3); for (let i = 0; i < 4; i++) { const sp = G(); sp.rotation.z = i * Math.PI / 4; box(sp, 0.1, 1.4, 0.1, 0, 0, 0, 0x8a5a3a); w.add(sp); } w.userData.spinZ = 0.3; g.add(w); for (let i = 0; i <= L; i++) box(g, 1.6, 1, 0.1, -3 + i * 2, 3, -6.75, 0x6ad8ff, glow(0x3a9aff, 1.5)); }
@@ -245,9 +245,9 @@ export function flyingBase(S, CT) {
   stern.forEach(z => { box(g, 3, 3, 3.2, 14.6, -1.2, z, 0x4a4f56, { tex: 'metal' }); const th = box(g, 0.4, 2.2, 2.4, 16.3, -1.2, z, 0x6ad8ff, glow(0x3ac0ff, 3.5)); upd.push(t => th.material.emissiveIntensity = 3 + Math.sin(t * 9 + z) * 0.8); });
   if (ms.hull === 'fortress') [[-8, -8], [8, -8], [-8, 8], [8, 8]].forEach(([x, z]) => { box(g, 2.4, 4, 2.4, x, 2.5, z * 1.08, pc, { tex: 'metal' }); box(g, 2.8, 0.6, 2.8, x, 4.7, z * 1.08, tc); });
   if (ms.hull === 'carrier') { box(g, 30, 0.3, 4, -1, 1.05, 0, 0x2a2f36, { tex: 'metal' }); for (let x = -14; x <= 12; x += 3) box(g, 1.4, 0.32, 0.25, x, 1.07, 0, 0xffffff); }
-  box(g, 26, 1, 17, 0, 0.5, 0, 0x6a7078, { tex: 'metal' }); box(g, 26, 1.02, 4, 0, 0.5, 2.5, 0x8a6a45, { tex: 'planks' });
+  box(g, 26, 1, 17, 0, 0.5, 0, 0x5a6270, { tex: 'metal' }); box(g, 26, 1.02, 4, 0, 0.5, 2.5, 0x2a303a, { tex: 'metal' }); [0.6, 4.4].forEach(z => box(g, 25, 0.06, 0.12, 0, 1.03, z, tc, glow(tc, 2)));
   // command tower
-  box(g, 4, 6, 4, -9, 4, -4.5, 0xd8d2c4); box(g, 4.4, 1.4, 4.4, -9, 7.6, -4.5, 0x9fe8ff, { transparent: true, opacity: 0.8, emissive: 0x3a9ac0, emissiveIntensity: 0.6 }); box(g, 4.8, 0.5, 4.8, -9, 8.55, -4.5, 0x4a4f56);
+  box(g, 4, 6, 4, -9, 4, -4.5, 0xe6eaef, { tex: 'metal' }); box(g, 4.05, 0.15, 4.05, -9, 2.2, -4.5, tc, glow(tc, 1.5)); box(g, 4.4, 1.4, 4.4, -9, 7.6, -4.5, 0x9fe8ff, { transparent: true, opacity: 0.8, emissive: 0x3a9ac0, emissiveIntensity: 0.6 }); box(g, 4.8, 0.5, 4.8, -9, 8.55, -4.5, 0x4a4f56);
   const beacon = box(g, 0.6, 0.6, 0.6, -9, 9.5, -4.5, 0x7dffb0, glow(0x3aff8a, 3)); upd.push(t => beacon.material.emissiveIntensity = 2 + Math.sin(t * 4) * 1.5);
   // hangar bays
   for (let i = 0; i < 1 + u.hangar; i++) { const x = -3 + i * 4.4; box(g, 4, 4, 5, x, 3, -5.8, 0x6a7280); box(g, 3.2, 3, 0.2, x, 2.5, -3.25, 0x2a2f36); box(g, 3.2, 0.2, 0.22, x, 3.9, -3.25, 0xffc94a, glow(0xffb020, 1.4)); }
@@ -264,7 +264,7 @@ export function flyingBase(S, CT) {
   // nav dishes
   for (let i = 0; i < u.nav; i++) { const d = G(); d.position.set(-11 + i * 0, 9 + i * 1.2, -4.5); box(d, 0.2, 1.5, 0.2, 2 + i * 0.6, 0, 0, 0x888888); const dish = G(); dish.position.set(2 + i * 0.6, 0.8, 0); box(dish, 1.8, 0.15, 1.8, 0, 0, 0, 0xe8e8e8); box(dish, 0.2, 0.6, 0.2, 0, 0.35, 0, 0xff5a4a, glow(0xff3a2a, 2)); dish.rotation.x = 0.5; d.add(dish); upd.push((t, dt) => d.rotation.y += dt * (0.8 + i)); g.add(d); }
   // crew quarters cabins
-  for (let i = 0; i < u.quarters; i++) { box(g, 3, 2.4, 2.8, -9, 2.2, 1.5 + i * 3.1, 0xc9b28a); box(g, 3.3, 0.5, 3.1, -9, 3.6, 1.5 + i * 3.1, 0x8a4a30); box(g, 0.8, 0.8, 0.1, -7.45, 2.4, 1.5 + i * 3.1, 0xffe8a0, glow(0xffc040, 1.2)); }
+  for (let i = 0; i < u.quarters; i++) { box(g, 3, 2.4, 2.8, -9, 2.2, 1.5 + i * 3.1, 0xdfe3e8, { tex: 'metal' }); box(g, 3.3, 0.4, 3.1, -9, 3.55, 1.5 + i * 3.1, 0x3a4250, { tex: 'metal' }); box(g, 1.6, 0.6, 0.1, -7.45, 2.4, 1.5 + i * 3.1, 0x9fe8ff, glow(0x4ad8ff, 1.6)); }
   // landing pads + parked fleet
   const pads = [[-1, 2.5], [4, 2.5], [9, 0], [1.5, 6.3], [6.5, 6.3]];
   S.fleet.forEach((c, i) => { const [x, z] = pads[i] || [0, 0]; box(g, 3.6, 0.1, 3.6, x, 1.05, z, 0x3a3f46); box(g, 3.2, 0.12, 0.12, x, 1.1, z, 0xffd24a); const m = craftMesh(c); m.position.set(x, 1.9, z); m.rotation.y = Math.PI; m.userData.craftId = c.id; if (c.hp <= 0) m.rotation.z = 0.25; g.add(m); upd.push(m.userData.update); });

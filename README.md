@@ -1,4 +1,4 @@
-# AIR RAIDERS (formerly BLOCKWARS AI) (v0.6)
+# AIR RAIDERS (formerly BLOCKWARS AI) (v0.7)
 
 Voxel browser game: one upgradeable **main flying base**, a **small fleet** of specialised flying machines, and **fictional AI streamers** you locate from clues in their livestreams and then raid.
 
@@ -29,6 +29,9 @@ Voxel browser game: one upgradeable **main flying base**, a **small fleet** of s
 7. **Consequences**: loot becomes coins (Vault and Captain bonuses). Damage carries over to the hangar, and Engineers field-repair after raids. Streamers fortify; GrimByte fortifies twice as fast. ByteBandit relocates after being robbed, so new clues are needed. Retaliation strikes damage the base (reduced by Defences). The day advances and loot regenerates.
 8. Guard drones (defence Lv 3+) that patrol, chase and shoot (Rhino can shoot them down); streamers walk a yard routine and run inside on alarm; environment-map reflections; How-to-play card (? button, Esc closes).
 9. Objective tracker (NEXT bar), event feed, radar minimap, damage flash/shake, synth sound effects (toggle), adaptive resolution for Chromebooks, local save.
+
+## v0.7: sci-fi restyle
+- Cleaner futuristic look: cyan accent UI, Rajdhani headings, glass cards; white/cyan mothership with glowing deck strips; metal-panel interiors with light strips; deeper sky.
 
 ## v0.6: renamed to Air Raiders, streams → signals
 - Game is now **Air Raiders**. Targets are **rival sky crews** (Rustbucket Crew, Byte Bandits, Grim Syndicate), not streamers. (State keys still use `streamers` internally for save compatibility.)
