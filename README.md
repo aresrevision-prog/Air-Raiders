@@ -1,4 +1,4 @@
-# BLOCKWARS AI — Sky Raiders (vertical slice v0.3)
+# BLOCKWARS AI — Sky Raiders (v0.4 — merged Claude + ChatGPT builds)
 
 Voxel browser game: one upgradeable **main flying base**, a **small fleet** of specialised flying machines, and **fictional AI streamers** you locate from clues in their livestreams and then raid.
 
@@ -9,6 +9,7 @@ Voxel browser game: one upgradeable **main flying base**, a **small fleet** of s
 | File | What it holds |
 |---|---|
 | `src/state.js` | All game rules and state: regions/landmarks, craft types, crew roles, upgrades, costs, investigation, raid modifiers, raid resolution. No rendering. |
+| `src/textures.js` | Procedural block textures + normal maps, colour→texture classifier, water normals. |
 | `src/scene.js` | Voxel rendering: pixel texture, sky shader, animated sea, clouds, instanced terrain islands, 15 landmark builders, 5 craft models, the upgradeable flying base, streamer bases, particles. |
 | `src/main.js` | App shell: base view (orbit camera), UI panel tabs, livestream viewer + clue clicking, investigation map, raid planning, real-time raid gameplay, HUD/radar, sound, save/load. |
 | `src/style.css` | UI styling, responsive (desktop panel right / mobile bottom sheet, touch joystick). |
@@ -28,6 +29,10 @@ Voxel browser game: one upgradeable **main flying base**, a **small fleet** of s
 7. **Consequences**: loot becomes coins (Vault and Captain bonuses). Damage carries over to the hangar, and Engineers field-repair after raids. Streamers fortify; GrimByte fortifies twice as fast. ByteBandit relocates after being robbed, so new clues are needed. Retaliation strikes damage the base (reduced by Defences). The day advances and loot regenerates.
 8. Guard drones (defence Lv 3+) that patrol, chase and shoot (Rhino can shoot them down); streamers walk a yard routine and run inside on alarm; environment-map reflections; How-to-play card (? button, Esc closes).
 9. Objective tracker (NEXT bar), event feed, radar minimap, damage flash/shake, synth sound effects (toggle), adaptive resolution for Chromebooks, local save.
+
+## v0.4 merge notes
+- Merged from ChatGPT's "Skyfrontier" build: **Shield** (absorbs retaliation, recharges when resting, grows with Defences), **Scrap** resource (from wrecked turrets/drones and salvage; needed for craft refits), **Sky Contracts** ("The Lost Outpost", "Derelict Convoy" — one-off salvage missions), and **Helm mode** (fly the flying base yourself: WASD steer, Q/E altitude, engine power/speed/altitude readout).
+- New texture system (`src/textures.js`): procedural 32×32 pixel-art textures + generated normal maps for grass, dirt, stone, planks, metal, brick, leaves, sand and snow. Blocks are auto-textured by colour, UVs repeat per world unit (no stretching), and the sea has an animated normal-mapped surface.
 
 ## What is simulated / NOT implemented
 - AI streamers are **deterministic/random local simulation**, not real AI agents. Streams are rendered 3D scenes with scripted chat, not real video.

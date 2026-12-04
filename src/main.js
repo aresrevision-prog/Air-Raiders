@@ -10,7 +10,7 @@ const $ = s => document.querySelector(s);
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
 // ---------------- state ----------------
-let S = (() => { try { const s = JSON.parse(localStorage.getItem(KEY)); if (s && s.v === 2) return s; } catch (e) { /* ignore */ } const n = R.newState(); R.log(n, 'Welcome aboard, Captain. Watch streams, find a target, then launch your fleet.', 'good'); return n; })();
+let S = (() => { try { const s = JSON.parse(localStorage.getItem(KEY)); if (s && s.v === 2) return R.migrate(s); } catch (e) { /* ignore */ } const n = R.newState(); R.log(n, 'Welcome aboard, Captain. Watch streams, find a target, then launch your fleet.', 'good'); return n; })();
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { /* storage unavailable */ } };
 let tab = 'base', mode = 'base';
 const plan = { target: null, crafts: [], approach: 'stealth' };
@@ -141,11 +141,12 @@ function renderStreamUI() {
 let raid = null;
 const keys = {}, joy = { x: 0, y: 0, id: null };
 const FORM = [[0, 0, 0], [-4, 0.5, 3.5], [4, 0.5, 3.5], [-8, 1, 7], [8, 1, 7]];
+const targetOf = id => id && id.startsWith('c:') ? R.contractTarget(S, id.slice(2)) : S.streamers.find(x => x.id === id);
 function startRaid() {
-  const s = S.streamers.find(x => x.id === plan.target), reg = R.region(s.region), mods = R.raidMods(S, plan.crafts, plan.approach);
+  const s = targetOf(plan.target), reg = R.region(s.region), mods = R.raidMods(S, plan.crafts, plan.approach);
   const scene = withEnv(V.makeWorld({ shadow: 44, fogNear: 100, fogFar: 420 })), fx = V.particles(scene);
   const isl = V.island(30, V.PALETTES[reg.id], hashN(s.id + reg.id) + 11); scene.add(isl); const H = (x, z) => isl.userData.heightAt(x, z);
-  reg.marks.forEach((k, i) => { const a = i / 3 * Math.PI * 2 + 0.9, x = Math.cos(a) * 23, z = Math.sin(a) * 23; const L = V.landmark(k); L.position.set(x, H(x, z), z); L.rotation.y = -a - Math.PI / 2; scene.add(L); });
+  (s.contract ? [] : reg.marks).forEach((k, i) => { const a = i / 3 * Math.PI * 2 + 0.9, x = Math.cos(a) * 23, z = Math.sin(a) * 23; const L = V.landmark(k); L.position.set(x, H(x, z), z); L.rotation.y = -a - Math.PI / 2; scene.add(L); });
   const h0 = H(0, 0), house = V.streamerHouse(s.color, s.def); house.position.y = h0; scene.add(house);
   const avatar = V.blockPerson(s.color); avatar.position.set(3, h0 + 0.6, 6); scene.add(avatar);
   const crates = []; for (let i = 0; i < s.crates; i++) { const a = i * 2.39 + 0.4, r = 7 + (i % 3) * 4.5, x = Math.cos(a) * r, z = Math.sin(a) * r; const g = new THREE.Group(); V.box(g, 1.3, 1.1, 1.1, 0, 0.55, 0, 0x9a6a2a); V.box(g, 1.35, 0.25, 1.15, 0, 0.75, 0, 0xffd24a, { emissive: 0xffb000, emissiveIntensity: 1.2 }); g.position.set(x, H(x, z), z); scene.add(g);
@@ -173,7 +174,7 @@ function startRaid() {
   const fleet = plan.crafts.map((id, i) => { const c = S.fleet.find(f => f.id === id), m = V.craftMesh(c.type, CT[c.type].color); scene.add(m); return { c, m, hp: c.hp, max: R.craftMax(c), alive: true, off: new THREE.Vector3(...FORM[i]), pos: new THREE.Vector3(0, 30, 172).add(new THREE.Vector3(...FORM[i])) }; });
   const rope = new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3()]), new THREE.LineBasicMaterial({ color: 0xffe08a })); rope.visible = false; scene.add(rope);
   const cam = new THREE.PerspectiveCamera(58, 1, 0.5, 1200); cam.position.set(14, 40, 200);
-  raid = { s, mods, drones, wander: new THREE.Vector3(3, 0, 6), scene, fx, H, house, avatar, crates, turrets, lights, home, ring, fleet, rope, cam, phase: 'travel', t: 0, time: mods.time, alarm: 0, alarmed: false, carried: 0, winch: 0, bolts: [], lead: new THREE.Vector3(0, 30, 172), vel: new THREE.Vector3(), visited: false, fireCd: 0 };
+  raid = { s, mods, drones, scrap: 0, wander: new THREE.Vector3(3, 0, 6), scene, fx, H, house, avatar, crates, turrets, lights, home, ring, fleet, rope, cam, phase: 'travel', t: 0, time: mods.time, alarm: 0, alarmed: false, carried: 0, winch: 0, bolts: [], lead: new THREE.Vector3(0, 30, 172), vel: new THREE.Vector3(), visited: false, fireCd: 0 };
   setMode('raid'); renderRaidUI(); sfx('launch'); toast(`Fleet launched from the flying base → ${s.name}`);
 }
 const leadCraft = () => raid.fleet.find(f => f.alive);
@@ -278,8 +279,8 @@ function updRaid(dt) {
   // bolts
   for (let i = r.bolts.length - 1; i >= 0; i--) {
     const b = r.bolts[i]; b.life -= dt; b.m.position.addScaledVector(b.v, dt); let hit = false;
-    if (b.mine) r.drones.forEach(d => { if (!hit && d.alive && b.m.position.distanceTo(d.pos) < 1.8) { hit = true; d.hp--; r.fx.burst(d.pos, 0x6ad8ff, 8); if (d.hp <= 0) { d.alive = false; r.fx.burst(d.pos, 0xff8a30, 24, 10, 0.4); toast('Guard drone down'); } } });
-    if (b.mine) r.turrets.forEach(tu => { if (!hit && tu.alive && b.m.position.distanceTo(tu.g.position.clone().setY(tu.g.position.y + 2)) < 2) { hit = true; tu.hp--; r.fx.burst(b.m.position, 0x6ad8ff, 8); if (tu.hp <= 0) { tu.alive = false; r.fx.burst(tu.g.position.clone().setY(tu.g.position.y + 2), 0xff8a30, 30, 12, 0.5); tu.g.rotation.z = 1.2; tu.g.position.y -= 1; if (tu.ring) tu.ring.visible = false; toast('Turret destroyed'); } } });
+    if (b.mine) r.drones.forEach(d => { if (!hit && d.alive && b.m.position.distanceTo(d.pos) < 1.8) { hit = true; d.hp--; r.fx.burst(d.pos, 0x6ad8ff, 8); if (d.hp <= 0) { d.alive = false; r.fx.burst(d.pos, 0xff8a30, 24, 10, 0.4); toast('Guard drone down · +6 scrap'); r.scrap += 6; } } });
+    if (b.mine) r.turrets.forEach(tu => { if (!hit && tu.alive && b.m.position.distanceTo(tu.g.position.clone().setY(tu.g.position.y + 2)) < 2) { hit = true; tu.hp--; r.fx.burst(b.m.position, 0x6ad8ff, 8); if (tu.hp <= 0) { tu.alive = false; r.fx.burst(tu.g.position.clone().setY(tu.g.position.y + 2), 0xff8a30, 30, 12, 0.5); tu.g.rotation.z = 1.2; tu.g.position.y -= 1; if (tu.ring) tu.ring.visible = false; toast('Turret destroyed · +4 scrap'); r.scrap += 4; } } });
     else if (r.phase === 'raid') r.fleet.forEach(f => { if (!hit && f.alive && b.m.position.distanceTo(f.m.position) < 1.5) { hit = true; hitCraft(f, 8 + 3 * r.s.def); } });
     if (hit || b.life <= 0) { r.scene.remove(b.m); r.bolts.splice(i, 1); }
   }
@@ -307,8 +308,11 @@ function renderRaidUI() {
     <div class="rfleet" id="rfleet"></div><canvas id="radar" width="150" height="150"></canvas><div id="flash"></div>
     <div class="rbottom"><span id="rcargo"></span><span class="hint">WASD/arrows fly · hold <b>SPACE</b> over a glowing crate to winch${r.mods.canFire ? ' · <b>F</b> fire at turrets' : ''} · fly into the <b style="color:#7dffb0">green ring</b> to escape</span></div>
     <div class="touch"><div id="joy"><div id="knob"></div></div><div class="tbtns"><button id="bWinch">WINCH</button>${r.mods.canFire ? '<button id="bFire">FIRE</button>' : ''}</div></div>`;
+  bindTouch();
+}
+function bindTouch() {
   const hold = (id, k) => { const b = $(id); if (!b) return; b.onpointerdown = e => { e.preventDefault(); keys[k] = true; }; b.onpointerup = b.onpointerleave = b.onpointercancel = () => keys[k] = false; };
-  hold('#bWinch', 'winch'); hold('#bFire', 'fire');
+  hold('#bWinch', 'winch'); hold('#bFire', 'fire'); hold('#bUp', 'up'); hold('#bDn', 'down');
   const jz = $('#joy'), knob = $('#knob');
   jz.onpointerdown = e => { joy.id = e.pointerId; jz.setPointerCapture(e.pointerId); mv(e); };
   const mv = e => { if (joy.id !== e.pointerId) return; const b = jz.getBoundingClientRect(); let x = (e.clientX - b.left - b.width / 2) / 45, y = (e.clientY - b.top - b.height / 2) / 45; const l = Math.hypot(x, y); if (l > 1) { x /= l; y /= l; } joy.x = x; joy.y = y; knob.style.transform = `translate(${x * 34}px,${y * 34}px)`; };
@@ -334,19 +338,35 @@ function renderRaidHUD() {
 }
 function endRaid(success, reason, salvage) {
   const r = raid; if (r.phase === 'done') return; r.phase = 'done';
-  const res = { success, reason, approach: plan.approach, crates: success ? r.carried : (salvage || 0), crafts: r.fleet.map(f => ({ id: f.c.id, hp: f.hp })) };
-  const out = R.resolveRaid(S, r.s.id, res); save();
+  const res = { success, reason, approach: plan.approach, crates: success ? r.carried : (salvage || 0), crafts: r.fleet.map(f => ({ id: f.c.id, hp: f.hp })), scrap: r.scrap };
+  const out = r.s.contract ? R.resolveContract(S, r.s.id, res) : R.resolveRaid(S, r.s.id, res); save();
   plan.crafts = plan.crafts.filter(id => S.fleet.find(f => f.id === id).hp > 0);
   showModal(`<h2 class="${success ? 'ok' : 'bad'}">${success ? 'RAID COMPLETE' : 'RAID FAILED'}</h2><p>${esc(reason)}</p><ul>${out.lines.map(l => `<li>${esc(l)}</li>`).join('')}</ul>
     <p class="dim">Fleet returned to the flying base. Repair damaged craft in the Hangar and spend loot on upgrades.</p><button class="primary" data-a="home">Return to flying base</button>`);
 }
 function showModal(html) { $('#modal').innerHTML = `<div class="card">${html}</div>`; $('#modal').className = ''; }
 
+// ---------------- helm (fly the flying base, from the Skyfrontier prototype) ----------------
+let helm = null;
+function startHelm() { helm = { vel: new THREE.Vector3(), yaw: 0 }; setMode('helm'); toast('At the helm: WASD steer · Q/E altitude · Esc to dock'); $('#raidUI').className = ''; $('#raidUI').innerHTML = `<div class="rtop"><b>HELM · FLYING BASE</b><span id="hstat"></span><button data-a="dock" class="ghost">Dock</button></div><div class="touch"><div id="joy"><div id="knob"></div></div><div class="tbtns"><button id="bUp">UP</button><button id="bDn">DOWN</button></div></div>`; bindTouch(); }
+function stopHelm() { helm = null; baseGroup.position.set(0, 0, 0); baseGroup.rotation.y = 0; base.cam.position.set(30, 17, 30); controls.target.set(0, 2, 0); setMode('base'); }
+function updHelm(dt) {
+  const ep = 1 + 0.08 * S.upg.engines, max = 14 * ep;
+  let ix = (keys.KeyD || keys.ArrowRight ? 1 : 0) - (keys.KeyA || keys.ArrowLeft ? 1 : 0) + joy.x, iz = (keys.KeyS || keys.ArrowDown ? 1 : 0) - (keys.KeyW || keys.ArrowUp ? 1 : 0) + joy.y;
+  const up = (keys.KeyE || keys.up ? 1 : 0) - (keys.KeyQ || keys.down ? 1 : 0);
+  helm.yaw -= ix * dt * 0.9; const fwd = new THREE.Vector3(Math.sin(helm.yaw), 0, Math.cos(helm.yaw));
+  helm.vel.lerp(fwd.multiplyScalar(-iz * max).setY(up * 6), dt * 1.5);
+  const g = baseGroup; g.position.addScaledVector(helm.vel, dt); g.position.y = THREE.MathUtils.clamp(g.position.y, -25, 40); g.rotation.y = helm.yaw; g.rotation.z = THREE.MathUtils.lerp(g.rotation.z, ix * 0.06, dt * 2);
+  const behind = new THREE.Vector3(Math.sin(helm.yaw), 0, Math.cos(helm.yaw)).multiplyScalar(42).add(g.position).setY(g.position.y + 18);
+  base.cam.position.lerp(behind, dt * 2.5); base.cam.lookAt(g.position.x, g.position.y + 2, g.position.z);
+  const hs = $('#hstat'); if (hs) hs.textContent = `ENGINE ${ep.toFixed(2)}× · SPEED ${helm.vel.length().toFixed(0)} u/s · ALT ${String(Math.round(80 + g.position.y)).padStart(3, '0')}`;
+}
+
 // ---------------- modes ----------------
 function setMode(m) {
   mode = m; controls.enabled = m === 'base'; if (m === 'raid') $('#modal').className = 'hide';
-  $('#streamUI').className = m === 'stream' ? '' : 'hide'; $('#raidUI').className = m === 'raid' ? '' : 'hide';
-  $('#panel').classList.toggle('dimmed', m === 'raid'); $('#feed').classList.toggle('hide', m !== 'base');
+  $('#streamUI').className = m === 'stream' ? '' : 'hide'; $('#raidUI').className = m === 'raid' || m === 'helm' ? '' : 'hide';
+  $('#panel').classList.toggle('dimmed', m === 'raid' || m === 'helm'); $('#feed').classList.toggle('hide', m !== 'base');
   if (m !== 'raid' && raid) { raid.scene.traverse(o => o.isInstancedMesh && o.dispose()); raid = null; }
   resize();
 }
@@ -371,12 +391,17 @@ function tabBase() {
   const tier = Object.values(S.upg).reduce((a, b) => a + b, 0);
   return `<h2>Main Flying Base</h2><p class="dim">Your crew's home in the sky. Every upgrade is built onto the base you see.</p>
   <div class="kv"><span>Day ${S.day}</span><button data-a="rest">Rest a day ⏭</button></div>
-  <p class="dim">Resting lets streamers restock loot and your engineers patch up the fleet (+${10 + 5 * S.upg.workshop} hull per craft).</p>
+  <p class="dim">Resting recharges the shield, lets streamers restock loot and your engineers patch up the fleet (+${10 + 5 * S.upg.workshop} hull per craft).</p>
   <div class="kv"><span>Base tier</span><b>${tier} / 24</b></div>
   <div class="kv"><span>Hull</span><b>${S.baseHp} / ${R.baseMax(S)}</b></div>${hpBar(S.baseHp, R.baseMax(S))}
   ${S.baseHp < 40 ? '<p class="warn">Hull critical: one fewer launch slot until repaired.</p>' : ''}
   ${S.baseHp < R.baseMax(S) ? `<button data-a="repairBase">Repair hull · ${R.baseRepairCost(S)}🪙</button>` : ''}
+  <div class="kv"><span>Shield</span><b>${S.shield} / ${R.shieldMax(S)}</b></div><div class="bar sm"><i style="width:${S.shield / R.shieldMax(S) * 100}%;background:#6ad8ff"></i></div>
+  <div class="kv"><span>Scrap</span><b>${S.scrap} ⚙ (used for craft refits)</b></div>
   <div class="kv"><span>Fleet</span><b>${S.fleet.length} / ${R.maxOwned(S)} craft · launch ${R.launchSlots(S)}</b></div>
+  <button class="primary" data-a="helm">🛞 Take the helm — fly the base</button>
+  <h3>Sky contracts</h3>${R.CONTRACTS.map(c => { const done = S.contracts.find(x => x.id === c.id).done; return `<div class="card"><div class="row"><b>📜 ${esc(c.name)}</b>${done ? '<span class="ok">DONE</span>' : `<span class="role">Def ${c.def}</span>`}</div><small>${esc(c.desc)}</small>${done ? '' : `<button data-a="contract" data-x="${c.id}">Plan contract · ${c.coins}🪙 reward</button>`}</div>`; }).join('')}
+  <h3>Upgrades</h3>
   <div class="grid">${Object.entries(R.UPGRADES).map(([k, u]) => { const l = S.upg[k], max = l >= R.UPG_MAX; return `<div class="card up">
     <div class="row"><b>${u.name}</b>${pips(l)}</div><small>${l ? 'Now: ' + u.desc(l) : 'Not built'}</small>
     ${max ? '<small class="ok">MAX</small>' : `<small class="next">Next: ${u.desc(l + 1)}</small><button data-a="upg" data-x="${k}" ${S.coins < R.upgCost(S, k) ? 'disabled' : ''}>Upgrade · ${R.upgCost(S, k)}🪙</button>`}</div>`; }).join('')}</div>`;
@@ -390,7 +415,7 @@ function tabHangar() {
     <div class="kv"><span>Hull ${Math.round(c.hp)}/${mx}${c.hp <= 0 ? ' · DOWNED' : ''}</span><span>Spd ${R.craftSpeed(c).toFixed(2)} · Cargo ${R.craftCargo(c)}</span></div>${hpBar(c.hp, mx)}
     <small>Crew: ${esc(craftOwner(c.id) || 'none')}</small>
     <div class="row">${rc ? `<button data-a="repair" data-x="${c.id}" ${S.coins < rc ? 'disabled' : ''}>Repair · ${rc}🪙</button>` : ''}
-    ${c.lvl < 3 ? `<button data-a="craftUp" data-x="${c.id}" ${S.coins < R.craftUpCost(c) || c.lvl > S.upg.workshop ? 'disabled' : ''}>Refit Lv${c.lvl + 1} · ${R.craftUpCost(c)}🪙</button>` : ''}</div></div>`; }).join('')}
+    ${c.lvl < 3 ? `<button data-a="craftUp" data-x="${c.id}" ${S.coins < R.craftUpCost(c) || S.scrap < R.craftUpScrap(c) || c.lvl > S.upg.workshop ? 'disabled' : ''}>Refit Lv${c.lvl + 1} · ${R.craftUpCost(c)}🪙 + ${R.craftUpScrap(c)}⚙</button>` : ''}</div></div>`; }).join('')}
   <h3>Shipyard</h3>${Object.entries(CT).filter(([k]) => !owned.has(k)).map(([k, t]) => `<div class="card craft" style="--c:#${t.color.toString(16).padStart(6, '0')}"><div class="row"><b>${t.name}</b><span class="role">${t.role}</span></div><small>${t.desc} · Hull ${t.hp} · Cargo ${t.cargo}</small>
     <button data-a="buyCraft" data-x="${k}" ${S.coins < t.cost || S.fleet.length >= R.maxOwned(S) ? 'disabled' : ''}>${S.fleet.length >= R.maxOwned(S) ? 'Hangar full' : `Build · ${t.cost}🪙`}</button></div>`).join('') || '<p class="dim">Every craft type owned.</p>'}`;
 }
@@ -423,17 +448,17 @@ function tabCrew() {
     <button data-a="recruit" data-x="${o.id}" ${S.coins < R.recruitCost(S) || S.crew.length >= R.crewCap(S) ? 'disabled' : ''}>${S.crew.length >= R.crewCap(S) ? 'Quarters full' : `Recruit · ${R.recruitCost(S)}🪙`}</button></div>`).join('')}`;
 }
 function tabRaid() {
-  const located = S.streamers.filter(s => s.located);
+  const located = [...S.streamers.filter(s => s.located), ...R.CONTRACTS.map(c => R.contractTarget(S, c.id)).filter(Boolean).map(c => ({ ...c, id: 'c:' + c.id }))];
   if (plan.target && !located.find(s => s.id === plan.target)) plan.target = null;
   if (!plan.target && located[0]) plan.target = located[0].id;
   plan.crafts = plan.crafts.filter(id => { const c = S.fleet.find(f => f.id === id); return c && c.hp > 0; }).slice(0, R.launchSlots(S));
   if (!plan.crafts.length) S.fleet.filter(f => f.hp > 0).slice(0, R.launchSlots(S)).forEach(f => plan.crafts.push(f.id));
-  const s = S.streamers.find(x => x.id === plan.target), cap = plan.crafts.reduce((a, id) => a + R.craftCargo(S.fleet.find(f => f.id === id)), 0);
+  const s = targetOf(plan.target), cap = plan.crafts.reduce((a, id) => a + R.craftCargo(S.fleet.find(f => f.id === id)), 0);
   return `<h2>Raid Planning</h2>
-  ${!located.length ? '<div class="card"><b>No targets located yet.</b><small>Watch streams → record ≥2 landmark clues → pin the region on the Map.</small><button data-a="tab" data-x="streams">Go to Streams</button></div>' : `
-  <h3>1 · Target</h3><div class="chips">${located.map(x => `<button class="chipbtn ${x.id === plan.target ? 'sel' : ''}" data-a="target" data-x="${x.id}">${esc(x.name)}</button>`).join('')}</div>
-  <div class="card"><div class="kv"><span>Location</span><b>${R.region(s.region).name}</b></div><div class="kv"><span>Defences</span><b>Lv ${s.def} · ${Math.min(10, s.def * 2)} turrets${s.def > 1 ? ` · ${s.def - 1} searchlight${s.def > 2 ? 's' : ''}` : ''}${s.def > 2 ? ` · ${s.def - 2} drone${s.def > 3 ? 's' : ''}` : ''}</b></div>
-    <div class="kv"><span>Loot</span><b>${s.crates} crates × ~${s.value}🪙</b></div>${S.upg.nav >= 2 ? `<div class="kv"><span>Alert</span><b>${['Calm', 'Wary', 'Suspicious', 'Paranoid'][s.alert]}</b></div>` : ''}</div>
+  ${!located.length ? '<div class="card"><b>No targets yet.</b><small>Watch streams → record ≥2 landmark clues → pin the region on the Map.</small><button data-a="tab" data-x="streams">Go to Streams</button></div>' : `
+  <h3>1 · Target</h3><div class="chips">${located.map(x => `<button class="chipbtn ${x.id === plan.target ? 'sel' : ''}" data-a="target" data-x="${x.id}">${x.contract ? '📜 ' : ''}${esc(x.name)}</button>`).join('')}</div>
+  <div class="card">${s.contract ? `<b>📜 Contract: ${esc(s.name)}</b><small>${esc(s.desc)}</small><div class="kv"><span>Reward</span><b>${s.coins}🪙 + scrap</b></div>` : ''}<div class="kv"><span>Location</span><b>${R.region(s.region).name}</b></div><div class="kv"><span>Defences</span><b>Lv ${s.def} · ${Math.min(10, s.def * 2)} turrets${s.def > 1 ? ` · ${s.def - 1} searchlight${s.def > 2 ? 's' : ''}` : ''}${s.def > 2 ? ` · ${s.def - 2} drone${s.def > 3 ? 's' : ''}` : ''}</b></div>
+    <div class="kv"><span>Loot</span><b>${s.contract ? `${s.crates} salvage crates` : `${s.crates} crates × ~${s.value}🪙`}</b></div>${S.upg.nav >= 2 && !s.contract ? `<div class="kv"><span>Alert</span><b>${['Calm', 'Wary', 'Suspicious', 'Paranoid'][s.alert]}</b></div>` : ''}</div>
   <h3>2 · Fleet (${plan.crafts.length}/${R.launchSlots(S)} slots · cargo ${cap})</h3>
   ${S.fleet.map(c => { const on = plan.crafts.includes(c.id), dis = c.hp <= 0; return `<label class="pick ${on ? 'on' : ''} ${dis ? 'off' : ''}"><input type="checkbox" data-a="pickCraft" data-x="${c.id}" ${on ? 'checked' : ''} ${dis ? 'disabled' : ''}>
     <b>${CT[c.type].name}</b><span class="role">${CT[c.type].role}</span><span class="dim">${dis ? 'DOWNED' : `${Math.round(c.hp)}/${R.craftMax(c)} hp`} · ${esc(craftOwner(c.id) || 'no crew')}</span></label>`; }).join('')}
@@ -443,7 +468,7 @@ function tabRaid() {
 }
 const TABFN = { base: tabBase, hangar: tabHangar, streams: tabStreams, map: tabMap, crew: tabCrew, raid: tabRaid };
 function renderUI() {
-  $('#stats').innerHTML = `<span>🪙 <b>${S.coins}</b></span><span>★ <b>${S.rep}</b> rep</span><span>Day <b>${S.day}</b></span><span>Hull <b>${S.baseHp}/${R.baseMax(S)}</b></span>`;
+  $('#stats').innerHTML = `<span>🪙 <b>${S.coins}</b></span><span>★ <b>${S.rep}</b> rep</span><span>Day <b>${S.day}</b></span><span>Hull <b>${S.baseHp}/${R.baseMax(S)}</b></span><span>Shield <b>${S.shield}/${R.shieldMax(S)}</b></span><span>⚙ <b>${S.scrap}</b> scrap</span>`;
   const [obj, otab] = objective(); $('#obj').innerHTML = `<span>NEXT</span> ${esc(obj)}`; $('#obj').dataset.x = otab;
   $('#tabs').innerHTML = TABS.map(([k, n]) => `<button class="${k === tab ? 'sel' : ''}" data-a="tab" data-x="${k}">${n}</button>`).join('');
   const st = $('#tab').scrollTop; $('#tab').innerHTML = TABFN[tab](); $('#tab').scrollTop = st;
@@ -461,7 +486,10 @@ const ACTIONS = {
   target: x => { plan.target = x; },
   approach: x => { plan.approach = x; },
   launch: () => { if (!plan.target || !plan.crafts.length) return 'Choose a target and craft'; startRaid(); },
-  rest: () => { S.day++; S.streamers.forEach(x => { if (x.crates < x.maxCrates) x.crates++; x.alert = Math.max(0, x.alert - 1); }); S.fleet.forEach(f => { if (f.hp > 0) f.hp = Math.min(R.craftMax(f), f.hp + 10 + 5 * S.upg.workshop); }); R.log(S, `Day ${S.day}: the crew rested. Streamers restocked their vaults.`); },
+  contract: x => { plan.target = 'c:' + x; tab = 'raid'; },
+  helm: () => startHelm(),
+  dock: () => stopHelm(),
+  rest: () => { S.day++; S.shield = R.shieldMax(S); S.streamers.forEach(x => { if (x.crates < x.maxCrates) x.crates++; x.alert = Math.max(0, x.alert - 1); }); S.fleet.forEach(f => { if (f.hp > 0) f.hp = Math.min(R.craftMax(f), f.hp + 10 + 5 * S.upg.workshop); }); R.log(S, `Day ${S.day}: the crew rested. Streamers restocked their vaults.`); },
   closeModal: () => { $('#modal').className = 'hide'; },
   abort: () => endRaid(false, 'Raid aborted — fleet retreated'),
   home: () => { $('#modal').className = 'hide'; setMode('base'); tab = 'hangar'; },
@@ -523,7 +551,7 @@ canvas.addEventListener('pointermove', e => {
   const b = canvas.getBoundingClientRect(); ptr.set((e.clientX - b.left) / b.width * 2 - 1, -(e.clientY - b.top) / b.height * 2 + 1);
   ray.setFromCamera(ptr, watching.st.cam); canvas.style.cursor = ray.intersectObjects(watching.st.clickables, true).length ? 'zoom-in' : 'default';
 });
-addEventListener('keydown', e => { if (e.code === 'Escape') { if (!$('#modal').classList.contains('hide') && mode !== 'raid') $('#modal').className = 'hide'; else if (mode === 'stream') act('leave'); } if (mode !== 'raid') return; keys[e.code] = true; if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) e.preventDefault(); });
+addEventListener('keydown', e => { if (e.code === 'Escape') { if (!$('#modal').classList.contains('hide') && mode !== 'raid') $('#modal').className = 'hide'; else if (mode === 'stream') act('leave'); else if (mode === 'helm') act('dock'); } if (mode !== 'raid' && mode !== 'helm') return; keys[e.code] = true; if (['Space', 'KeyQ', 'KeyE', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) e.preventDefault(); });
 addEventListener('keyup', e => { keys[e.code] = false; });
 addEventListener('blur', () => Object.keys(keys).forEach(k => keys[k] = false));
 
@@ -542,7 +570,7 @@ function perf(dt) { pAcc += dt; pN++; if (pAcc < 2) return; const fps = pN / pAc
 canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); toast('Graphics context lost — reload the page', true); });
 function frame() {
   const dt = Math.min(clock.getDelta(), 0.1); T += dt; perf(dt);
-  if (mode === 'base') { controls.update(); base.scene.userData.update(T, dt); baseGroup.userData.update(T, dt); }
+  if (mode === 'base' || mode === 'helm') { if (mode === 'helm') { const y = baseGroup.position.y; baseGroup.userData.update(T, dt); baseGroup.position.y = y; updHelm(dt); } else { controls.update(); baseGroup.userData.update(T, dt); } base.scene.userData.update(T, dt); }
   else if (mode === 'stream') {
     const { s, st } = watching; placeStreamCam(st, s, T); st.scene.userData.update(T, dt); st.avatar.userData.anim(T); st.avatar.rotation.y = Math.sin(T * 0.4) * 2;
     st.sparks.forEach((x, i) => { x.position.y += Math.sin(T * 3 + i) * 0.02; x.rotation.y += dt * 2; });

@@ -37,7 +37,7 @@ export const UPGRADES = {
   hangar: { name: 'Hangar', desc: l => `Own ${2 + l} craft · launch ${1 + l} per raid` },
   engines: { name: 'Engines & Lift', desc: l => `+${8 * l}% fleet speed · +${10 * l}s raid time` },
   armour: { name: 'Armour', desc: l => `−${6 * l}% fleet damage · base max ${100 + 25 * l}` },
-  defences: { name: 'Defences', desc: l => `−${30 * l}% damage from streamer retaliation` },
+  defences: { name: 'Defences & Shield', desc: l => `−${30 * l}% retaliation damage · shield ${50 + 25 * l}` },
   workshop: { name: 'Workshop', desc: l => `−${15 * l}% repairs · craft level cap ${l + 1}` },
   quarters: { name: 'Crew Quarters', desc: l => `Crew capacity ${2 + l}` },
   vault: { name: 'Vault', desc: l => `+${10 * l}% loot value` },
@@ -76,8 +76,27 @@ export function newState() {
       { id: 'bandit', name: 'ByteBandit', pers: 'Clever & mobile — hides valuables, relocates after raids', diff: 'Medium', region: 'isles', def: 2, crates: 4, maxCrates: 5, value: 160, color: 0x3fe0c0, clues: [], located: false, alert: 0 },
       { id: 'grim', name: 'GrimByte', pers: 'Cautious & defensive — reveals little, fortifies fast', diff: 'Hard', region: 'ash', def: 3, crates: 5, maxCrates: 6, value: 240, color: 0x9a7bff, clues: [], located: false, alert: 0 },
     ],
-    feed: [],
+    feed: [], shield: 50, scrap: 48,
+    contracts: CONTRACTS.map(c => ({ id: c.id, done: false })),
   };
+}
+// Sky contracts (from the Skyfrontier prototype): one-off salvage missions, rewarded in coins + scrap
+export const CONTRACTS = [
+  { id: 'outpost', name: 'The Lost Outpost', desc: 'A signal is coming from a drifting platform beyond the cloud shelf. Scout the structure and salvage what you can.', region: 'ash', def: 1, crates: 3, coins: 200, color: 0x7aa0c8 },
+  { id: 'convoy', name: 'Derelict Convoy', desc: 'A wrecked cargo convoy is snagged on a storm island. Its guard drones still work.', region: 'mist', def: 3, crates: 5, coins: 420, color: 0xc89a5a },
+];
+export function migrate(S) { if (S.shield == null) S.shield = 50; if (S.scrap == null) S.scrap = 48; if (!S.contracts) S.contracts = CONTRACTS.map(c => ({ id: c.id, done: false })); return S; }
+export const shieldMax = S => 50 + 25 * S.upg.defences;
+export const craftUpScrap = c => 10 * c.lvl;
+export function contractTarget(S, id) { const c = CONTRACTS.find(x => x.id === id), st = S.contracts.find(x => x.id === id); return st && !st.done ? { ...c, contract: true, value: 0, name: c.name } : null; }
+export function resolveContract(S, id, res) {
+  const c = CONTRACTS.find(x => x.id === id), lines = [];
+  res.crafts.forEach(r => { const f = S.fleet.find(x => x.id === r.id); f.hp = Math.max(0, Math.round(r.hp)); });
+  const scrap = res.crates * 12 + (res.scrap || 0); S.scrap += scrap; if (scrap) lines.push(`+${scrap} scrap salvaged`);
+  if (res.success && res.crates) { S.coins += c.coins; S.rep += 15; S.contracts.find(x => x.id === id).done = true; lines.push(`Contract complete: +${c.coins} coins`); log(S, `Contract "${c.name}" complete — +${c.coins} coins, +${scrap} scrap`, 'good'); }
+  else { lines.push('Contract still open — try again'); log(S, `Contract "${c.name}" not completed`, 'warn'); }
+  S.day++; S.streamers.forEach(x => { if (x.crates < x.maxCrates) x.crates++; });
+  return { lines };
 }
 
 export function log(S, msg, kind = '') { S.feed.unshift({ msg, kind, day: S.day }); S.feed.length = Math.min(S.feed.length, 40); }
@@ -102,7 +121,7 @@ function spend(S, n) { if (S.coins < n) return `Need ${n} coins`; S.coins -= n; 
 export function buyUpgrade(S, k) {
   if (S.upg[k] >= UPG_MAX) return 'Max level';
   const e = spend(S, upgCost(S, k)); if (e) return e;
-  S.upg[k]++; if (k === 'armour') S.baseHp += 25;
+  S.upg[k]++; if (k === 'armour') S.baseHp += 25; if (k === 'defences') S.shield += 25;
   log(S, `Flying base upgraded: ${UPGRADES[k].name} → Lv ${S.upg[k]}`, 'good'); return null;
 }
 export function buyCraft(S, type) {
@@ -113,7 +132,8 @@ export function buyCraft(S, type) {
 export function upgradeCraft(S, id) {
   const c = S.fleet.find(f => f.id === id); if (!c) return 'No craft';
   if (c.lvl >= S.upg.workshop + 1) return 'Upgrade Workshop first';
-  const e = spend(S, craftUpCost(c)); if (e) return e;
+  if (S.scrap < craftUpScrap(c)) return `Need ${craftUpScrap(c)} scrap`;
+  const e = spend(S, craftUpCost(c)); if (e) return e; S.scrap -= craftUpScrap(c);
   const frac = c.hp / craftMax(c); c.lvl++; c.hp = Math.round(craftMax(c) * frac);
   log(S, `${CRAFT_TYPES[c.type].name} refitted to Lv ${c.lvl}`, 'good'); return null;
 }
@@ -187,6 +207,7 @@ export function resolveRaid(S, sid, res) {
   if (eng.length) res.crafts.forEach(r => { const c = S.fleet.find(f => f.id === r.id); if (c.hp > 0) c.hp = Math.min(craftMax(c), c.hp + 15 * eng.length); });
   const value = Math.round(res.crates * s.value * m.loot);
   S.coins += value; s.crates = Math.max(0, s.crates - res.crates); S.raids++;
+  if (res.scrap) { S.scrap += res.scrap; lines.push(`+${res.scrap} scrap from wrecked defences`); }
   if (res.success && res.crates) { S.rep += 10 * res.crates; lines.push(`+${value} coins from ${res.crates} crate${res.crates > 1 ? 's' : ''}`); log(S, `Raid on ${s.name} succeeded — ${res.crates} crates, +${value} coins`, 'good'); }
   else if (res.success) { lines.push('Fleet returned with no loot'); log(S, `Fleet returned from ${s.name}'s base empty-handed`); }
   else { S.rep = Math.max(0, S.rep - 5); lines.push(res.crates ? `Salvaged ${res.crates} crate(s): +${value} coins` : 'No loot recovered'); log(S, `Raid on ${s.name} failed: ${res.reason}`, 'bad'); }
@@ -199,8 +220,8 @@ export function resolveRaid(S, sid, res) {
     s.located = false; s.clues = []; log(S, 'ByteBandit packed up and relocated! New clues needed.', 'warn'); lines.push('ByteBandit relocated — investigate again');
   }
   if (res.crates && Math.random() < 0.35) {
-    const dmg = Math.round(28 * (1 - 0.3 * S.upg.defences));
-    S.baseHp = Math.max(5, S.baseHp - dmg); log(S, `${s.name} retaliated against the flying base! −${dmg} hull`, 'bad'); lines.push(`Retaliation strike: base −${dmg} hull`);
+    let dmg = Math.round(28 * (1 - 0.3 * S.upg.defences)); const absorbed = Math.min(S.shield, dmg); S.shield -= absorbed; dmg -= absorbed;
+    S.baseHp = Math.max(5, S.baseHp - dmg); log(S, `${s.name} retaliated! Shield absorbed ${absorbed}, hull −${dmg}`, 'bad'); lines.push(`Retaliation strike: shield −${absorbed}, hull −${dmg}`);
   }
   // world advances a day
   S.day++; S.streamers.forEach(x => { if (x.crates < x.maxCrates) x.crates++; if (x !== s) x.alert = Math.max(0, x.alert - 1); });

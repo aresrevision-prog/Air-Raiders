@@ -1,25 +1,30 @@
 // BLOCKWARS AI — voxel rendering helpers & builders
 import * as THREE from 'three';
 
-// ---------- pixel texture + materials ----------
-function noiseTex() {
-  const c = document.createElement('canvas'); c.width = c.height = 16; const g = c.getContext('2d');
-  for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) {
-    const v = 205 + Math.floor(Math.random() * 50) - (x === 0 || y === 0 ? 18 : 0);
-    g.fillStyle = `rgb(${v},${v},${v})`; g.fillRect(x, y, 1, 1);
-  }
-  const t = new THREE.CanvasTexture(c); t.magFilter = THREE.NearestFilter; t.minFilter = THREE.NearestMipmapLinearFilter; t.colorSpace = THREE.SRGBColorSpace; return t;
-}
-export const TEX = noiseTex();
+// ---------- textured materials ----------
+import { blockTex, classify, waterNormal } from './textures.js';
 const GEO = new THREE.BoxGeometry(1, 1, 1);
+const geoCache = new Map();
+// box geometry whose UVs repeat once per world unit, so textures never stretch
+function geo(w, h, d) {
+  const k = [w, h, d].map(v => Math.round(v * 20)).join(); let g = geoCache.get(k); if (g) return g;
+  g = new THREE.BoxGeometry(1, 1, 1); const uv = g.attributes.uv, dims = [[d, h], [d, h], [w, d], [w, d], [w, h], [w, h]];
+  for (let f = 0; f < 6; f++) for (let j = 0; j < 4; j++) { const i = f * 4 + j; uv.setXY(i, uv.getX(i) * Math.max(0.25, dims[f][0]), uv.getY(i) * Math.max(0.25, dims[f][1])); }
+  geoCache.set(k, g); return g;
+}
 const mats = new Map();
 export function mat(c, o = {}) {
   const k = c + JSON.stringify(o);
-  if (!mats.has(k)) mats.set(k, new THREE.MeshStandardMaterial({ color: c, map: o.noTex ? null : TEX, roughness: 0.88, metalness: 0.02, ...Object.fromEntries(Object.entries(o).filter(([a]) => a !== 'noTex')) }));
+  if (!mats.has(k)) {
+    const { noTex, tex, ...rest } = o, kind = noTex ? null : (tex || classify(c)), t = kind && blockTex(kind);
+    const m = new THREE.MeshStandardMaterial({ color: c, roughness: kind === 'metal' ? 0.45 : 0.9, metalness: kind === 'metal' ? 0.35 : 0.02, ...rest });
+    if (t) { m.map = t.map; m.normalMap = t.normalMap; m.normalScale = new THREE.Vector2(1.1, 1.1); }
+    mats.set(k, m);
+  }
   return mats.get(k);
 }
 export function box(p, w, h, d, x, y, z, c, o) {
-  const m = new THREE.Mesh(GEO, mat(c, o)); m.scale.set(w, h, d); m.position.set(x, y, z);
+  const m = new THREE.Mesh(o && o.noTex ? GEO : geo(w, h, d), mat(c, o)); m.scale.set(w, h, d); m.position.set(x, y, z);
   m.castShadow = m.receiveShadow = !(o && o.transparent); p.add(m); return m;
 }
 const glow = (c, i = 1.6) => ({ emissive: c, emissiveIntensity: i });
@@ -49,7 +54,8 @@ export function makeWorld(opts = {}) {
   const upd = [];
   if (sea) {
     const g = new THREE.PlaneGeometry(900, 900, 90, 90); g.rotateX(-Math.PI / 2);
-    const water = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ color: seaColor, roughness: 0.25, metalness: 0.15, flatShading: true }));
+    const wn = waterNormal(), water = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ color: seaColor, roughness: 0.18, metalness: 0.2, flatShading: true, normalMap: wn, normalScale: new THREE.Vector2(0.6, 0.6) }));
+    upd.push(t => { wn.offset.set(t * 0.012, t * 0.007); });
     water.position.y = seaY; water.receiveShadow = true; scene.add(water);
     const pos = g.attributes.position, base = Float32Array.from(pos.array);
     upd.push(t => { for (let i = 0; i < pos.count; i++) { const x = base[i * 3], z = base[i * 3 + 2]; pos.array[i * 3 + 1] = Math.sin(x * 0.09 + t * 1.3) * 0.35 + Math.cos(z * 0.11 + t) * 0.3; } pos.needsUpdate = true; });
@@ -70,13 +76,13 @@ export function makeWorld(opts = {}) {
 // ---------- terrain island (instanced voxels) ----------
 const n2 = (x, z, s) => Math.sin(x * 0.31 + z * 0.17 + s) * 0.5 + Math.sin(x * 0.13 - z * 0.27 + 1.7 + s) * 0.35 + Math.sin((x + z) * 0.07 + s * 2) * 0.6;
 export const PALETTES = {
-  frost: { top: 0xf2f7ff, side: 0x8a98a8, edge: 0xd8e4ee, h: 2.2 },
-  mist: { top: 0x5fae58, side: 0x7a5a3c, edge: 0xd9cf95, h: 2.4 },
-  red: { top: 0x8fc94a, side: 0x86603e, edge: 0xe0d394, h: 1.2 },
-  isles: { top: 0xead9a0, side: 0xc7b07a, edge: 0xf3e6b8, h: 0.9 },
-  ash: { top: 0x5c5650, side: 0x3b3431, edge: 0x6e665e, h: 2.0 },
-  glim: { top: 0x4aa868, side: 0x5e4a3a, edge: 0xcfd59a, h: 1.8 },
-  base: { top: 0x6ab04c, side: 0x7b5a3d, edge: 0x9a8a6a, h: 1 },
+  frost: { top: 0xf2f7ff, side: 0x8a98a8, edge: 0xd8e4ee, h: 2.2, tt: 'snow', st: 'stone' },
+  mist: { top: 0x5fae58, side: 0x7a5a3c, edge: 0xd9cf95, h: 2.4, tt: 'grass', st: 'dirt' },
+  red: { top: 0x8fc94a, side: 0x86603e, edge: 0xe0d394, h: 1.2, tt: 'grass', st: 'dirt' },
+  isles: { top: 0xead9a0, side: 0xc7b07a, edge: 0xf3e6b8, h: 0.9, tt: 'sand', st: 'sand' },
+  ash: { top: 0x5c5650, side: 0x3b3431, edge: 0x6e665e, h: 2.0, tt: 'stone', st: 'stone' },
+  glim: { top: 0x4aa868, side: 0x5e4a3a, edge: 0xcfd59a, h: 1.8, tt: 'grass', st: 'dirt' },
+  base: { top: 0x6ab04c, side: 0x7b5a3d, edge: 0x9a8a6a, h: 1, tt: 'grass', st: 'dirt' },
 };
 export function island(R, pal, seed = 1, floating = false) {
   const cells = [];
@@ -86,17 +92,18 @@ export function island(R, pal, seed = 1, floating = false) {
     const h = Math.max(1, Math.round((1 - d * d) * pal.h * 2 + n2(x, z, seed) * pal.h * 0.6 + 1));
     cells.push({ x, z, h, d });
   }
-  const topM = new THREE.InstancedMesh(GEO, mat(0xffffff), cells.length);
-  const sideM = new THREE.InstancedMesh(GEO, mat(0xffffff), cells.length);
+  const LAY = 3, topM = new THREE.InstancedMesh(GEO, mat(0xffffff, { tex: pal.tt || 'grass' }), cells.length);
+  const sideM = new THREE.InstancedMesh(GEO, mat(0xfffffe, { tex: pal.st || 'dirt' }), cells.length * (LAY + 1));
+  let si = 0;
   const m4 = new THREE.Matrix4(), col = new THREE.Color();
   cells.forEach((c, i) => {
     m4.makeScale(1, 1, 1).setPosition(c.x, c.h - 0.5, c.z); topM.setMatrixAt(i, m4);
     col.set(c.d > 0.86 ? pal.edge : pal.top).offsetHSL(0, 0, (Math.random() - 0.5) * 0.05); topM.setColorAt(i, col);
-    const bottom = floating ? -2 - (1 - c.d) * 14 : -3; const hh = c.h - 1 - bottom;
-    m4.makeScale(1, hh, 1).setPosition(c.x, bottom + hh / 2, c.z); sideM.setMatrixAt(i, m4);
-    col.set(pal.side).offsetHSL(0, 0, (Math.random() - 0.5) * 0.06); sideM.setColorAt(i, col);
+    const bottom = floating ? -2 - (1 - c.d) * 14 : -3; let topY = c.h - 1;
+    for (let l = 0; l < LAY && topY - 1 >= bottom; l++) { m4.makeScale(1, 1, 1).setPosition(c.x, topY - 0.5, c.z); sideM.setMatrixAt(si, m4); col.set(pal.side).offsetHSL(0, 0, (Math.random() - 0.5) * 0.07 - l * 0.03); sideM.setColorAt(si++, col); topY--; }
+    const hh = topY - bottom; if (hh > 0.01) { m4.makeScale(1, hh, 1).setPosition(c.x, bottom + hh / 2, c.z); sideM.setMatrixAt(si, m4); col.set(pal.side).offsetHSL(0, 0, -0.1); sideM.setColorAt(si++, col); }
   });
-  [topM, sideM].forEach(m => { m.castShadow = m.receiveShadow = true; });
+  sideM.count = si; [topM, sideM].forEach(m => { m.castShadow = m.receiveShadow = true; });
   const g = G(); g.add(topM, sideM);
   const hm = new Map(cells.map(c => [c.x * 1000 + c.z, c.h]));
   g.userData.heightAt = (x, z) => hm.get(Math.round(x) * 1000 + Math.round(z)) || 0;
@@ -166,7 +173,7 @@ export function craftMesh(type, color) {
 // ---------- the main flying base ----------
 export function flyingBase(S, CT) {
   const g = G(), u = S.upg, upd = [];
-  const hull = island(13, { top: 0x6ab04c, side: 0x6b5a4a, edge: 0x8a7a60, h: 0.4 }, 7, true); hull.scale.set(1.15, 1, 0.8); hull.position.y = -1.2; g.add(hull);
+  const hull = island(13, { top: 0x6ab04c, side: 0x6b5a4a, edge: 0x8a7a60, h: 0.4, tt: 'grass', st: 'stone' }, 7, true); hull.scale.set(1.15, 1, 0.8); hull.position.y = -1.2; g.add(hull);
   box(g, 26, 1, 17, 0, 0.5, 0, 0x8a6a45); for (let i = -12; i <= 12; i += 2) box(g, 0.15, 0.05, 17, i, 1.02, 0, 0x6a4f33);
   const trim = [0x7a7f88, 0x8a929c, 0x9aa3ad, 0xd8b04a][u.armour];
   box(g, 26.6, 0.7 + u.armour * 0.3, 0.6, 0, 1.2, 8.7, trim); box(g, 26.6, 0.7 + u.armour * 0.3, 0.6, 0, 1.2, -8.7, trim); box(g, 0.6, 0.7 + u.armour * 0.3, 17.4, 13.3, 1.2, 0, trim); box(g, 0.6, 0.7 + u.armour * 0.3, 17.4, -13.3, 1.2, 0, trim);
