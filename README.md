@@ -1,4 +1,4 @@
-# AIR RAIDERS (formerly BLOCKWARS AI) (v0.7)
+# AIR RAIDERS (formerly BLOCKWARS AI) (v0.8)
 
 Voxel browser game: one upgradeable **main flying base**, a **small fleet** of specialised flying machines, and **fictional AI streamers** you locate from clues in their livestreams and then raid.
 
@@ -29,6 +29,10 @@ Voxel browser game: one upgradeable **main flying base**, a **small fleet** of s
 7. **Consequences**: loot becomes coins (Vault and Captain bonuses). Damage carries over to the hangar, and Engineers field-repair after raids. Streamers fortify; GrimByte fortifies twice as fast. ByteBandit relocates after being robbed, so new clues are needed. Retaliation strikes damage the base (reduced by Defences). The day advances and loot regenerates.
 8. Guard drones (defence Lv 3+) that patrol, chase and shoot (Rhino can shoot them down); streamers walk a yard routine and run inside on alarm; environment-map reflections; How-to-play card (? button, Esc closes).
 9. Objective tracker (NEXT bar), event feed, radar minimap, damage flash/shake, synth sound effects (toggle), adaptive resolution for Chromebooks, local save.
+
+## v0.8: walk your ship
+- Load-in screen is the only screen (Board ship / Continue; Esc pauses back to it).
+- You walk a character around the mothership deck (third-person: WASD, drag to look, SPACE jump, SHIFT sprint) and below deck in the rooms. All menus are in-world stations opened with E: Helm, Upgrade terminal, Hangar terminal, Radio console, Map table, Crew board, Launch console, Hatch (below deck) / Room terminal + Ladder. Station UIs open as a holo panel over the 3D view. Deck has collision with structures; touch joystick + JUMP/USE buttons on mobile.
 
 ## v0.7: sci-fi restyle
 - Cleaner futuristic look: cyan accent UI, Rajdhani headings, glass cards; white/cyan mothership with glowing deck strips; metal-panel interiors with light strips; deeper sky.

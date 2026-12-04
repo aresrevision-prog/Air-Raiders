@@ -12,7 +12,7 @@ const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;',
 // ---------------- state ----------------
 let S = (() => { try { const s = JSON.parse(localStorage.getItem(KEY)); if (s && s.v === 2) return R.migrate(s); } catch (e) { /* ignore */ } const n = R.newState(); R.log(n, 'Welcome aboard, Captain. Intercept a signal, trace it, then launch your fleet.', 'good'); return n; })();
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { /* storage unavailable */ } };
-let tab = 'base', mode = 'base';
+let tab = 'base', mode = 'title', holo = false;
 const plan = { target: null, crafts: [], approach: 'stealth' };
 let mapSel = S.streamers[0].id;
 
@@ -30,8 +30,12 @@ $('#app').innerHTML = `
   <div id="raidUI" class="hide"></div>
   <div id="toast"></div>
   <div id="modal" class="hide"></div>
+  <div id="hud"><div id="obj"></div><div id="prompt"></div><div class="touch" id="walkTouch"><div id="wjoy" class="joy"><div id="wknob" class="knob"></div></div><div class="tbtns"><button id="bJump">JUMP</button><button id="bUse">USE</button></div></div></div>
+  <div id="load"><div class="ltitle"><div class="mark big">A</div><h1>AIR RAIDERS</h1><p>SIGNAL HUNTERS · SEASON 01</p>
+    <div class="lbar"><i id="lfill"></i></div><button class="primary big" id="board" disabled>Loading…</button>
+    <small>WASD move · drag to look · SPACE jump · SHIFT sprint · E use · Esc menu</small></div></div>
 </div>
-<aside id="panel"><button id="obj" data-a="tab"></button><nav id="tabs"></nav><div id="tab"></div></aside>`;
+<aside id="panel" class="hide"><div class="holohead"><b id="holotitle"></b><button class="ghost" data-a="closeHolo">✕ Close (Esc)</button></div><nav id="tabs" class="hide"></nav><div id="tab"></div></aside>`;
 
 const canvas = $('#c');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
@@ -71,14 +75,14 @@ function rebuildInner(force) {
   else return;
   if (sig === innerSig && !force && inner) return; innerSig = sig;
   if (inner) inner.traverse(o => o.isInstancedMesh && o.dispose());
-  inner = make(); inner.environment = ENV; inner.environmentIntensity = 0.3;
+  inner = make(); inner.environment = ENV; inner.environmentIntensity = 0.3; if (mode === 'interior') placeWalker('room');
 }
 let baseGroup = null, baseSig = '';
 function rebuildBase(force) {
   const sig = JSON.stringify([S.upg, S.mship, S.fleet.map(f => [f.parts, f.partLv, f.paint, f.hp > 0])]);
   if (sig === baseSig && !force) return; baseSig = sig;
   if (baseGroup) { base.scene.remove(baseGroup); baseGroup.traverse(o => o.isInstancedMesh && o.dispose()); }
-  baseGroup = V.flyingBase(S, CT); base.scene.add(baseGroup); base.scene.userData.tagged = null;
+  baseGroup = V.flyingBase(S, CT); base.scene.add(baseGroup); base.scene.userData.tagged = null; if (mode === 'walk') placeWalker('deck');
 }
 rebuildBase(true);
 
@@ -350,8 +354,8 @@ function showModal(html) { $('#modal').innerHTML = `<div class="card">${html}</d
 
 // ---------------- helm (fly the mothership, from the Skyfrontier prototype) ----------------
 let helm = null;
-function startHelm() { helm = { vel: new THREE.Vector3(), yaw: 0 }; setMode('helm'); toast('At the helm: W/S thrust · A/D turn · SPACE/SHIFT up/down · R dock'); $('#raidUI').className = ''; $('#raidUI').innerHTML = `<div class="rtop"><b>HELM · MOTHERSHIP</b><span id="hstat"></span><button data-a="dock" class="ghost">Dock</button></div><div class="touch"><div id="joy"><div id="knob"></div></div><div class="tbtns"><button id="bUp">UP</button><button id="bDn">DOWN</button><button id="bDock">DOCK</button></div></div>`; bindTouch(); }
-function stopHelm() { helm = null; baseGroup.position.set(0, 0, 0); baseGroup.rotation.y = 0; base.cam.position.set(30, 17, 30); controls.target.set(0, 2, 0); setMode('base'); }
+function startHelm() { helm = { vel: new THREE.Vector3(), yaw: 0 }; baseGroup.userData.bob = false; setMode('helm'); toast('At the helm: W/S thrust · A/D turn · SPACE/SHIFT up/down · R dock'); $('#raidUI').className = ''; $('#raidUI').innerHTML = `<div class="rtop"><b>HELM · MOTHERSHIP</b><span id="hstat"></span><button data-a="dock" class="ghost">Dock</button></div><div class="touch"><div id="joy"><div id="knob"></div></div><div class="tbtns"><button id="bUp">UP</button><button id="bDn">DOWN</button><button id="bDock">DOCK</button></div></div>`; bindTouch(); }
+function stopHelm() { helm = null; baseGroup.position.set(0, 0, 0); baseGroup.rotation.set(0, 0, 0); walker.pos.set(-6.2, 1, -1.6); setMode('walk'); }
 function updHelm(dt) {
   const ep = 1 + 0.08 * S.upg.engines, max = 14 * ep;
   let ix = (keys.KeyD || keys.ArrowRight ? 1 : 0) - (keys.KeyA || keys.ArrowLeft ? 1 : 0) + joy.x, iz = (keys.KeyS || keys.ArrowDown ? 1 : 0) - (keys.KeyW || keys.ArrowUp ? 1 : 0) + joy.y;
@@ -365,11 +369,81 @@ function updHelm(dt) {
   const hs = $('#hstat'); if (hs) hs.textContent = `ENGINE ${ep.toFixed(2)}× · SPEED ${helm.vel.length().toFixed(0)} u/s · ALT ${String(Math.round(80 + g.position.y)).padStart(3, '0')}`;
 }
 
+// ---------------- walking on the ship ----------------
+const STN_NAME = { helm: 'Helm', base: 'Upgrade terminal', hangar: 'Hangar terminal', signals: 'Radio console', map: 'Map table', crew: 'Crew board', raid: 'Launch console', hatch: 'Hatch below deck', exit: 'Ladder to deck', inside: 'Room terminal' };
+const DECK_STATIONS = [['helm', -6.2, -3.0], ['hangar', 0.5, -2.4], ['raid', 3.8, -0.6], ['hatch', 6.8, -2.4], ['base', 11.8, -2.6], ['crew', -6.4, 0.4], ['map', -4.6, 4.2], ['signals', -5.2, 7.4]];
+const ROOM_STATIONS = [['exit', 0, 6.0], ['inside', -6.2, 5.4]];
+function label(text) {
+  const c = document.createElement('canvas'); c.width = 512; c.height = 96; const g = c.getContext('2d');
+  g.font = '700 46px Rajdhani, Inter, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.shadowColor = '#4ad8ff'; g.shadowBlur = 16; g.fillStyle = '#e6f6ff'; g.fillText(text.toUpperCase(), 256, 50);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
+  const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, transparent: true, depthWrite: false })); sp.scale.set(3.4, 0.64, 1); return sp;
+}
+function stationMesh(key) {
+  const g = new THREE.Group(); V.box(g, 0.9, 1.1, 0.9, 0, 0.55, 0, 0x2a303a, { tex: 'metal' }); V.box(g, 0.95, 0.08, 0.95, 0, 1.12, 0, 0x4ad8ff, { emissive: 0x4ad8ff, emissiveIntensity: 2, noTex: true });
+  const scr = V.box(g, 1.2, 0.75, 0.06, 0, 1.75, 0, 0x9fe8ff, { emissive: 0x3ab8ff, emissiveIntensity: 1.6, transparent: true, opacity: 0.75, noTex: true }); scr.rotation.x = -0.35;
+  const ring = new THREE.Mesh(new THREE.RingGeometry(0.9, 1.15, 32), new THREE.MeshBasicMaterial({ color: 0x4ad8ff, transparent: true, opacity: 0.35, depthWrite: false })); ring.rotation.x = -Math.PI / 2; ring.position.y = 0.03; g.add(ring);
+  const lb = label(STN_NAME[key]); lb.position.y = 2.75; g.add(lb); g.userData = { key, ring }; return g;
+}
+const walker = { av: V.blockPerson(0x2a6aa0), pos: new THREE.Vector3(-2, 1, -1), vy: 0, yaw: 0.9, pitch: 0.38, stations: [], near: null, useWas: false };
+let lookDrag = null;
+function placeWalker(where) {
+  const inRoom = where === 'room';
+  walker.parent = inRoom ? inner : baseGroup; walker.floor = inRoom ? 0 : 1;
+  walker.parent.add(walker.av);
+  walker.stations.forEach(st => st.parent && st.parent.remove(st));
+  walker.stations = (inRoom ? ROOM_STATIONS : DECK_STATIONS).map(([k, x, z]) => { const m = stationMesh(k); m.position.set(x, walker.floor, z); walker.parent.add(m); return m; });
+  walker.solids = inRoom ? [] : (baseGroup.userData.solids || []);
+  walker.bounds = inRoom ? [-7.2, 7.2, -6.2, 6.4] : [-12.5, 12.5, -8.1, 8.1];
+  if (walker.pos.y < walker.floor) walker.pos.y = walker.floor;
+}
+function updWalk(dt) {
+  const w = walker, cam = mode === 'interior' ? icam : base.cam, busy = holo || mode === 'signal' || !$('#modal').classList.contains('hide');
+  let ix = 0, iz = 0;
+  if (!busy) { ix = (keys.KeyD || keys.ArrowRight ? 1 : 0) - (keys.KeyA || keys.ArrowLeft ? 1 : 0) + joy.x; iz = (keys.KeyS || keys.ArrowDown ? 1 : 0) - (keys.KeyW || keys.ArrowUp ? 1 : 0) + joy.y; }
+  const len = Math.hypot(ix, iz); if (len > 1) { ix /= len; iz /= len; }
+  const fx = -Math.sin(w.yaw), fz = -Math.cos(w.yaw), rx = Math.cos(w.yaw), rz = -Math.sin(w.yaw);
+  const sp = (keys.ShiftLeft || keys.ShiftRight ? 8.5 : 5) * dt, mx = (rx * ix - fx * iz) * sp, mz = (rz * ix - fz * iz) * sp;
+  w.pos.x += mx; w.pos.z += mz;
+  const [x0, x1, z0, z1] = w.bounds; w.pos.x = THREE.MathUtils.clamp(w.pos.x, x0, x1); w.pos.z = THREE.MathUtils.clamp(w.pos.z, z0, z1);
+  w.solids.forEach(([sx, sz, hw, hd]) => { const r = 0.45, dx = w.pos.x - sx, dz = w.pos.z - sz, ox = hw + r - Math.abs(dx), oz = hd + r - Math.abs(dz); if (ox > 0 && oz > 0) { if (ox < oz) w.pos.x += Math.sign(dx || 1) * ox; else w.pos.z += Math.sign(dz || 1) * oz; } });
+  w.stations.forEach(st => { const [sx, sz] = [st.position.x, st.position.z], dx = w.pos.x - sx, dz = w.pos.z - sz, d = Math.hypot(dx, dz); if (d < 0.95) { w.pos.x = sx + dx / (d || 1) * 0.95; w.pos.z = sz + dz / (d || 1) * 0.95; } });
+  const jump = !busy && (keys.Space || keys.jump);
+  if (jump && w.pos.y <= w.floor + 0.001) w.vy = 6.5;
+  w.vy -= 18 * dt; w.pos.y = Math.max(w.floor, w.pos.y + w.vy * dt); if (w.pos.y === w.floor) w.vy = 0;
+  w.av.position.copy(w.pos);
+  if (len > 0.05) { w.av.rotation.y = Math.atan2(mx, mz); w.av.userData.anim(T * (keys.ShiftLeft ? 2 : 1.4)); } else w.av.userData.anim(0);
+  // nearest station
+  let near = null, nd = 2.3; w.stations.forEach(st => { const d = Math.hypot(st.position.x - w.pos.x, st.position.z - w.pos.z); st.userData.ring.material.opacity = 0.35; if (d < nd) { nd = d; near = st; } });
+  w.near = near; if (near) near.userData.ring.material.opacity = 0.6 + Math.sin(T * 6) * 0.3;
+  $('#prompt').innerHTML = near && !busy ? `<b>E</b> ${STN_NAME[near.userData.key]}` : '';
+  const use = !!keys.use; if (use && !w.useWas && near && !busy) interact(near.userData.key); w.useWas = use;
+  // third-person camera
+  const wp = w.parent.localToWorld(w.pos.clone().add(new THREE.Vector3(0, 1.7, 0))), dist = mode === 'interior' ? 6 : 8.5;
+  const target = new THREE.Vector3(wp.x + Math.sin(w.yaw) * Math.cos(w.pitch) * dist, wp.y + Math.sin(w.pitch) * dist, wp.z + Math.cos(w.yaw) * Math.cos(w.pitch) * dist);
+  if (mode === 'interior') { target.x = THREE.MathUtils.clamp(target.x, -7.4, 7.4); target.z = Math.min(target.z, 14); target.y = Math.min(target.y, 7.4); }
+  cam.position.lerp(target, Math.min(1, dt * 10)); cam.lookAt(wp);
+}
+function interact(k) {
+  sfx('click');
+  if (k === 'helm') return startHelm();
+  if (k === 'hatch') { room = 'bridge'; walker.pos.set(0, 0, 4.6); walker.yaw = 0; return setMode('interior'); }
+  if (k === 'exit') { walker.pos.set(6.8, 1, -0.9); walker.yaw = 0; return setMode('walk'); }
+  openHolo(k);
+}
+function openHolo(k) { tab = k; holo = true; $('#panel').classList.remove('hide'); $('#holotitle').textContent = STN_NAME[k] || (k === 'build' ? 'Shipyard' : ''); $('#tab').scrollTop = 0; renderUI(); }
+function closeHolo() { holo = false; $('#panel').classList.add('hide'); }
+
 // ---------------- modes ----------------
 function setMode(m) {
-  mode = m; controls.enabled = m === 'base'; icontrols.enabled = m === 'interior' || m === 'build'; if (icontrols.enabled) { rebuildInner(true); icam.position.set(0, 7, 15); icontrols.target.set(0, 2, 0); } if (m === 'raid') $('#modal').className = 'hide';
+  mode = m; controls.enabled = m === 'title'; icontrols.enabled = m === 'build';
+  if (m === 'interior' || m === 'build') { rebuildInner(true); icam.position.set(0, 7, 15); icontrols.target.set(0, 2, 0); }
+  if (m === 'interior') placeWalker('room'); if (m === 'walk') { baseGroup.userData.bob = true; placeWalker('deck'); }
+  if (m === 'raid' || m === 'helm' || m === 'signal') closeHolo();
+  if (m === 'raid') $('#modal').className = 'hide';
+  $('#hud').classList.toggle('hide', !(m === 'walk' || m === 'interior'));
   $('#streamUI').className = m === 'signal' ? '' : 'hide'; $('#raidUI').className = m === 'raid' || m === 'helm' ? '' : 'hide';
-  $('#panel').classList.toggle('dimmed', m === 'raid' || m === 'helm'); $('#feed').classList.toggle('hide', m !== 'base');
+  $('#feed').classList.toggle('hide', m !== 'walk');
   if (m !== 'raid' && raid) { raid.scene.traverse(o => o.isInstancedMesh && o.dispose()); raid = null; }
   resize();
 }
@@ -502,17 +576,19 @@ function tabRaid() {
 const TABFN = { inside: tabInside, build: tabBuild, base: tabBase, hangar: tabHangar, signals: tabSignals, map: tabMap, crew: tabCrew, raid: tabRaid };
 function renderUI() {
   $('#stats').innerHTML = `<span>🪙 <b>${S.coins}</b></span><span>★ <b>${S.rep}</b> rep</span><span>Day <b>${S.day}</b></span><span>Hull <b>${S.baseHp}/${R.baseMax(S)}</b></span><span>Shield <b>${S.shield}/${R.shieldMax(S)}</b></span><span>⚙ <b>${S.scrap}</b> scrap</span>`;
-  const [obj, otab] = objective(); $('#obj').innerHTML = `<span>NEXT</span> ${esc(obj)}`; $('#obj').dataset.x = otab;
+  const [obj, otab] = objective(); $('#obj').innerHTML = `<span>NEXT</span> ${esc(obj)} <i>→ ${STN_NAME[otab] || ''}</i>`;
   $('#tabs').innerHTML = TABS.map(([k, n]) => `<button class="${k === tab || (tab === 'build' && k === 'hangar') ? 'sel' : ''}" data-a="tab" data-x="${k}">${n}</button>`).join('');
-  const st = $('#tab').scrollTop; $('#tab').innerHTML = TABFN[tab](); $('#tab').scrollTop = st;
+  if (holo) { const st = $('#tab').scrollTop; $('#tab').innerHTML = TABFN[tab](); $('#tab').scrollTop = st; }
   $('#feed').innerHTML = S.feed.slice(0, 6).map(f => `<div class="${f.kind}"><i>D${f.day}</i> ${esc(f.msg)}</div>`).join('');
   rebuildBase(); rebuildInner();
 }
 
 const ACTIONS = {
-  tab: x => { tab = x; $('#tab').scrollTop = 0; if (mode === 'signal') sig = null;
-    if (x === 'inside') setMode('interior'); else if (x === 'build') setMode('build'); else if (mode !== 'base') setMode('base'); },
-  room: x => { room = x; rebuildInner(true); },
+  tab: x => { if (mode === 'signal') sig = null;
+    if (x === 'build') { openHolo('build'); setMode('build'); return; }
+    if (mode === 'build') setMode('walk'); openHolo(x); },
+  closeHolo: () => { closeHolo(); if (mode === 'build') setMode('walk'); },
+  room: x => { room = x; walker.pos.set(0, 0, 4.6); setMode('interior'); },
   ms: x => { const [k, v] = x.split(':'); return R.setMship(S, k, k === 'hull' ? v : +v); },
   build: x => { buildId = x; ACTIONS.tab('build'); },
   part: x => { const [slot, key] = x.split(':'); return R.swapPart(S, buildId, slot, key); },
@@ -522,20 +598,20 @@ const ACTIONS = {
   decor: x => { const [i, k] = x.split(':'); return R.placeDecor(S, room, +i, k || null); },
   upg: x => R.buyUpgrade(S, x), repairBase: () => R.repairBase(S), buyCraft: x => R.buyCraft(S, x),
   craftUp: x => R.upgradeCraft(S, x), repair: x => R.repairCraft(S, x), recruit: x => R.recruit(S, x), train: x => R.train(S, x),
-  tune: x => { tune(x); }, leave: () => { sig = null; setMode('base'); },
+  tune: x => { tune(x); }, leave: () => { sig = null; setMode('walk'); },
   bearing: x => R.takeBearing(S, mapSel, x),
-  mapSel: x => { mapSel = x; if (tab === 'signals') tab = 'map'; },
+  mapSel: x => { mapSel = x; if (tab === 'signals') openHolo('map'); },
   pin: x => { const err = R.pinRegion(S, mapSel, x); if (!err) { toast('Target located! Plan your raid.'); plan.target = mapSel; } return err; },
   target: x => { plan.target = x; },
   approach: x => { plan.approach = x; },
   launch: () => { if (!plan.target || !plan.crafts.length) return 'Choose a target and craft'; startRaid(); },
-  contract: x => { plan.target = 'c:' + x; tab = 'raid'; },
-  helm: () => startHelm(),
+  contract: x => { plan.target = 'c:' + x; openHolo('raid'); },
+  helm: () => { closeHolo(); startHelm(); },
   dock: () => stopHelm(),
   rest: () => { S.day++; S.shield = R.shieldMax(S); S.streamers.forEach(x => { if (x.crates < x.maxCrates) x.crates++; x.alert = Math.max(0, x.alert - 1); }); S.fleet.forEach(f => { if (f.hp > 0) f.hp = Math.min(R.craftMax(f), f.hp + 10 + 5 * S.upg.workshop); }); R.log(S, `Day ${S.day}: the crew rested. Rival crews restocked their vaults.`); },
   closeModal: () => { $('#modal').className = 'hide'; },
   abort: () => endRaid(false, 'Raid aborted — fleet retreated'),
-  home: () => { $('#modal').className = 'hide'; setMode('base'); tab = 'hangar'; },
+  home: () => { $('#modal').className = 'hide'; setMode('walk'); },
 };
 function act(a, x) {
   const fn = ACTIONS[a]; if (!fn) return;
@@ -560,29 +636,27 @@ document.addEventListener('change', e => {
 const sndBtn = $('#snd'); const sndLbl = () => sndBtn.textContent = soundOn ? '🔊' : '🔇'; sndLbl();
 sndBtn.onclick = () => { soundOn = !soundOn; try { localStorage.setItem('bw-sound', soundOn ? '1' : '0'); } catch (e) { /* */ } sndLbl(); sfx('click'); };
 const HELP = `<h2 class="ok">HOW TO PLAY</h2><ol class="help">
-  <li><b>Signals</b> — intercept a rival crew's radio. Tune the dial until the waveform is clean and hold it to decode landmark clues.</li>
-  <li><b>Map</b> — tap relay stations to take compass bearings on the signal. Where bearings cross and clues match, tap the region to pin their base.</li>
-  <li><b>Raid</b> — pick craft, crew and an approach, then launch your fleet from the mothership.</li>
+  <li><b>Walk your ship</b> — WASD to move, drag to look, SPACE jump, SHIFT sprint. Walk up to a glowing station and press <b>E</b> (or USE).</li>
+  <li><b>Signals</b> — at the Radio console, intercept a rival crew's radio and tune the dial until the waveform is clean and hold it to decode landmark clues.</li>
+  <li><b>Map table</b> — tap relay stations to take compass bearings on the signal. Where bearings cross and clues match, tap the region to pin their base.</li>
+  <li><b>Launch console</b> — pick craft, crew and an approach, then launch your fleet from the mothership.</li>
   <li><b>Fly</b> — WASD / joystick. <b>SPACE</b> up, <b>SHIFT</b> down. Fly low and hold <b>E</b> over a glowing crate to pick it up. Avoid turrets, searchlights and drones. Fly into the <b style="color:#7dffb0">green ring</b> and press <b>R</b> to dock.</li>
-  <li><b>Upgrade</b> — spend loot on your base, fleet and crew. Bigger targets fight back harder.</li></ol>
+  <li><b>Upgrade terminal, Hangar terminal, Crew board, Helm, Hatch</b> — spend loot on your base, fleet and crew. Bigger targets fight back harder.</li></ol>
   <p class="dim">Rival crews, signals and chatter are simulated locally. Progress saves on this device.</p><button class="primary" data-a="closeModal">Let's raid</button>`;
 $('#help').onclick = () => showModal(HELP);
-try { if (!localStorage.getItem('bw-helped')) { localStorage.setItem('bw-helped', '1'); setTimeout(() => showModal(HELP), 400); } } catch (e) { /* */ }
 $('#reset').onclick = () => { if (confirm('Reset all Air Raiders progress on this device?')) { S = R.newState(); R.log(S, 'New season started.', 'good'); plan.crafts = []; plan.target = null; save(); rebuildBase(true); renderUI(); } };
 
 // stream clicking
 const ray = new THREE.Raycaster(), ptr = new THREE.Vector2(); let downAt = null;
 canvas.addEventListener('pointerdown', e => { downAt = [e.clientX, e.clientY]; });
-canvas.addEventListener('pointerup', e => {
-  if (mode === 'base' && downAt && Math.hypot(e.clientX - downAt[0], e.clientY - downAt[1]) < 6) {
-    const b = canvas.getBoundingClientRect(); ptr.set((e.clientX - b.left) / b.width * 2 - 1, -(e.clientY - b.top) / b.height * 2 + 1); ray.setFromCamera(ptr, base.cam);
-    const h = ray.intersectObject(baseGroup, true)[0]; let o = h && h.object; while (o && !o.userData.craftId) o = o.parent;
-    if (o) { tab = 'hangar'; renderUI(); toast(`${CT[S.fleet.find(f => f.id === o.userData.craftId).type].name} selected in the Hangar`); }
-    return;
-  }
+canvas.addEventListener('pointerup', () => { lookDrag = null; });
+canvas.addEventListener('pointermove', e => {
+  if (!(mode === 'walk' || mode === 'interior') || !(e.buttons & 1) || joy.id === e.pointerId) return;
+  if (!lookDrag) { lookDrag = [e.clientX, e.clientY]; return; }
+  walker.yaw -= (e.clientX - lookDrag[0]) * 0.006; walker.pitch = THREE.MathUtils.clamp(walker.pitch + (e.clientY - lookDrag[1]) * 0.004, 0.05, 1.2); lookDrag = [e.clientX, e.clientY];
 });
-addEventListener('keydown', e => { if (e.code === 'Escape') { if (!$('#modal').classList.contains('hide') && mode !== 'raid') $('#modal').className = 'hide'; else if (mode === 'signal') act('leave'); else if (mode === 'helm') act('dock'); else if (mode === 'interior' || mode === 'build') act('tab', mode === 'build' ? 'hangar' : 'base'); } if (mode !== 'raid' && mode !== 'helm' && mode !== 'signal') return; keys[e.code] = true; if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) e.preventDefault(); });
-addEventListener('keyup', e => { keys[e.code] = false; });
+addEventListener('keydown', e => { if (e.target.tagName === 'INPUT' && e.target.type !== 'range') return; if (e.code === 'Escape') { if (!$('#modal').classList.contains('hide') && mode !== 'raid') $('#modal').className = 'hide'; else if (mode === 'signal') act('leave'); else if (mode === 'helm') act('dock'); else if (mode === 'build') act('tab', 'hangar'); else if (holo) act('closeHolo'); else if (mode === 'walk' || mode === 'interior') showLoad(true); } if (e.code === 'KeyE' && (mode === 'walk' || mode === 'interior')) keys.use = true; if (mode === 'title') return; keys[e.code] = true; if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) e.preventDefault(); });
+addEventListener('keyup', e => { keys[e.code] = false; if (e.code === 'KeyE') keys.use = false; });
 addEventListener('blur', () => Object.keys(keys).forEach(k => keys[k] = false));
 
 // ---------------- loop ----------------
@@ -600,12 +674,24 @@ function perf(dt) { pAcc += dt; pN++; if (pAcc < 2) return; const fps = pN / pAc
 canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); toast('Graphics context lost — reload the page', true); });
 function frame() {
   const dt = Math.min(clock.getDelta(), 0.1); T += dt; perf(dt);
-  if (mode === 'base' || mode === 'helm') { if (mode === 'helm') { const y = baseGroup.position.y; baseGroup.userData.update(T, dt); baseGroup.position.y = y; updHelm(dt); } else { controls.update(); baseGroup.userData.update(T, dt); } base.scene.userData.update(T, dt); }
-  else if (mode === 'signal') { controls.update(); baseGroup.userData.update(T, dt); base.scene.userData.update(T, dt); updSignal(dt);  } else if (mode === 'raid') updRaid(dt);
-  else if ((mode === 'interior' || mode === 'build') && inner) { icontrols.update(); inner.userData.update(T, dt); }
+  if (mode === 'title' || mode === 'walk' || mode === 'helm') { if (mode === 'walk') { baseGroup.userData.update(T, dt); updWalk(dt); } else if (mode === 'helm') { const y = baseGroup.position.y; baseGroup.userData.update(T, dt); baseGroup.position.y = y; updHelm(dt); } else { controls.update(); baseGroup.userData.update(T, dt); } base.scene.userData.update(T, dt); }
+  else if (mode === 'signal') { baseGroup.userData.update(T, dt); updWalk(dt); base.scene.userData.update(T, dt); updSignal(dt);  } else if (mode === 'raid') updRaid(dt);
+  else if (mode === 'interior' && inner) { inner.userData.update(T, dt); updWalk(dt); }
+  else if (mode === 'build' && inner) { icontrols.update(); inner.userData.update(T, dt); }
   const c = cur(); V.animateTagged(c.scene, T, dt);
   renderer.render(c.scene, c.cam);
   requestAnimationFrame(frame);
 }
-resize(); renderUI(); requestAnimationFrame(frame);
-window.__bw = { get S() { return S; }, act, plan, get raid() { return raid; }, get mode() { return mode; }, get sig() { return sig; }, keys };
+(function bindWalkTouch() {
+  const hold = (id, k) => { const b = $(id); b.onpointerdown = e => { e.preventDefault(); keys[k] = true; }; b.onpointerup = b.onpointerleave = b.onpointercancel = () => keys[k] = false; };
+  hold('#bJump', 'jump'); hold('#bUse', 'use');
+  const jz = $('#wjoy'), knob = $('#wknob');
+  const mv = e => { if (joy.id !== e.pointerId) return; const b = jz.getBoundingClientRect(); let x = (e.clientX - b.left - b.width / 2) / 45, y = (e.clientY - b.top - b.height / 2) / 45; const l = Math.hypot(x, y); if (l > 1) { x /= l; y /= l; } joy.x = x; joy.y = y; knob.style.transform = `translate(${x * 34}px,${y * 34}px)`; };
+  jz.onpointerdown = e => { joy.id = e.pointerId; jz.setPointerCapture(e.pointerId); mv(e); }; jz.onpointermove = mv;
+  jz.onpointerup = jz.onpointercancel = () => { joy.id = null; joy.x = joy.y = 0; knob.style.transform = ''; };
+})();
+function showLoad(pause) { $('#load').classList.remove('hide'); const b = $('#board'); b.disabled = false; b.textContent = pause ? '▶ Resume' : (S.raids || S.day > 1 ? '▶ Continue' : '▶ Board ship'); if (pause) { closeHolo(); mode = 'title'; controls.enabled = true; $('#hud').classList.add('hide'); } }
+$('#board').onclick = () => { $('#load').classList.add('hide'); sfx('launch'); walker.av.parent || baseGroup.add(walker.av); setMode('walk'); try { if (!localStorage.getItem('bw-helped')) { localStorage.setItem('bw-helped', '1'); setTimeout(() => showModal(HELP), 300); } } catch (e) { /* */ } };
+let lp = 0; const lt = setInterval(() => { lp = Math.min(100, lp + 9 + Math.random() * 14); $('#lfill').style.width = lp + '%'; if (lp >= 100) { clearInterval(lt); showLoad(false); } }, 90);
+resize(); renderUI(); setMode('title'); $('#hud').classList.add('hide'); requestAnimationFrame(frame);
+window.__bw = { get S() { return S; }, act, plan, get raid() { return raid; }, get mode() { return mode; }, get sig() { return sig; }, walker, keys };

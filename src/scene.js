@@ -268,7 +268,17 @@ export function flyingBase(S, CT) {
   // landing pads + parked fleet
   const pads = [[-1, 2.5], [4, 2.5], [9, 0], [1.5, 6.3], [6.5, 6.3]];
   S.fleet.forEach((c, i) => { const [x, z] = pads[i] || [0, 0]; box(g, 3.6, 0.1, 3.6, x, 1.05, z, 0x3a3f46); box(g, 3.2, 0.12, 0.12, x, 1.1, z, 0xffd24a); const m = craftMesh(c); m.position.set(x, 1.9, z); m.rotation.y = Math.PI; m.userData.craftId = c.id; if (c.hp <= 0) m.rotation.z = 0.25; g.add(m); upd.push(m.userData.update); });
-  g.userData.update = (t, dt) => { upd.forEach(f => f(t, dt)); g.position.y = Math.sin(t * 0.6) * 0.5; g.rotation.z = Math.sin(t * 0.4) * 0.01; };
+  // walkable-deck collision boxes [x, z, halfW, halfD] (local to the ship)
+  const solids = [[-9, -4.5, 2.3, 2.3], [9.5, -5.5, 0.7, 0.7]];
+  for (let i = 0; i < u.quarters; i++) solids.push([-9, 1.5 + i * 3.1, 1.7, 1.6]);
+  for (let i = 0; i < 1 + u.hangar; i++) solids.push([-3 + i * 4.4, -5.8, 2.1, 2.6]);
+  if (u.vault) { const sv = (1.6 + u.vault * 0.6) / 2 + 0.2; solids.push([10.5, 4.5, sv, sv]); }
+  S.fleet.forEach((c, i) => { const [x, z] = pads[i] || [0, 0]; solids.push([x, z, 1.5, 1.5]); });
+  [[12, 7.5], [-12, 7.5], [12, -7.5], [-12, -7.5], [5, 7.5], [-5, 7.5]].slice(0, u.defences * 2).forEach(([x, z]) => solids.push([x, z, 0.8, 0.8]));
+  if (ms.hull === 'fortress') [[-8, -8], [8, -8], [-8, 8], [8, 8]].forEach(([x, z]) => solids.push([x, z * 1.08, 1.3, 1.3]));
+  g.userData.solids = solids;
+  g.userData.bob = true;
+  g.userData.update = (t, dt) => { upd.forEach(f => f(t, dt)); if (g.userData.bob) { g.position.y = Math.sin(t * 0.6) * 0.5; g.rotation.z = Math.sin(t * 0.4) * 0.01; } };
   return g;
 }
 
