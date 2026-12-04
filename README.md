@@ -1,4 +1,4 @@
-# BLOCKWARS AI — Sky Raiders (v0.4 — merged Claude + ChatGPT builds)
+# BLOCKWARS AI — Sky Raiders (v0.5 — merged Claude + ChatGPT builds)
 
 Voxel browser game: one upgradeable **main flying base**, a **small fleet** of specialised flying machines, and **fictional AI streamers** you locate from clues in their livestreams and then raid.
 
@@ -29,6 +29,13 @@ Voxel browser game: one upgradeable **main flying base**, a **small fleet** of s
 7. **Consequences**: loot becomes coins (Vault and Captain bonuses). Damage carries over to the hangar, and Engineers field-repair after raids. Streamers fortify; GrimByte fortifies twice as fast. ByteBandit relocates after being robbed, so new clues are needed. Retaliation strikes damage the base (reduced by Defences). The day advances and loot regenerates.
 8. Guard drones (defence Lv 3+) that patrol, chase and shoot (Rhino can shoot them down); streamers walk a yard routine and run inside on alarm; environment-map reflections; How-to-play card (? button, Esc closes).
 9. Objective tracker (NEXT bar), event feed, radar minimap, damage flash/shake, synth sound effects (toggle), adaptive resolution for Chromebooks, local save.
+
+## v0.5: custom ships, interiors, controls
+- **Mothership** (the crew's HQ) is a custom-built airship, not an island: pick a hull design (Sky Cruiser +10% fleet speed, Carrier +1 launch slot, Fortress +50 hull), hull paint and trim colour. Upgrades are built onto its deck.
+- **No ocean or ground**: open sky with a cloud sea below; only streamer bases sit on floating islands.
+- **Custom-built craft** (Hangar → Customise): 4 part slots (hull, engine, wings, module) + paint. Modules grant abilities (cargo pod, twin cannon, repair drone, scanner, cloak, armour plates). Every part levels 1–3 with coins + scrap. Models are built from the fitted parts.
+- **Inside tab**: walk-through interior of 7 rooms (Bridge, Hangar Bay, Workshop, Engine Room, Quarters, Vault, Armoury). Machinery grows with each room's upgrade; 3 decor slots per room (11 items); each item = +2% loot morale.
+- **Controls**: WASD move · SPACE up · SHIFT down · hold E pick up · R dock · F fire (cannon module) · Esc back. Touch buttons for all. Helm direction bug fixed.
 
 ## v0.4 merge notes
 - Merged from ChatGPT's "Skyfrontier" build: **Shield** (absorbs retaliation, recharges when resting, grows with Defences), **Scrap** resource (from wrecked turrets/drones and salvage; needed for craft refits), **Sky Contracts** ("The Lost Outpost", "Derelict Convoy" — one-off salvage missions), and **Helm mode** (fly the flying base yourself: WASD steer, Q/E altitude, engine power/speed/altitude readout).

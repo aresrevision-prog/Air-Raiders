@@ -59,9 +59,23 @@ const controls = new OrbitControls(base.cam, canvas);
 Object.assign(controls, { enableDamping: true, autoRotate: true, autoRotateSpeed: 0.45, minDistance: 18, maxDistance: 70, maxPolarAngle: Math.PI * 0.62, enablePan: false });
 controls.target.set(0, 2, 0);
 [[-70, 8, -90, 'mist'], [85, -6, -60, 'glim'], [-40, -12, 110, 'frost'], [120, 15, 60, 'red']].forEach(([x, y, z, p], i) => { const isl = V.island(7 + i * 2, V.PALETTES[p], i + 3, true); isl.position.set(x, y, z); base.scene.add(isl); });
+const icam = new THREE.PerspectiveCamera(50, 1, 0.1, 200); icam.position.set(0, 7, 15);
+const icontrols = new OrbitControls(icam, canvas);
+Object.assign(icontrols, { enableDamping: true, minDistance: 7, maxDistance: 20, maxPolarAngle: Math.PI * 0.47, minAzimuthAngle: -1.1, maxAzimuthAngle: 1.1, enablePan: false, enabled: false });
+icontrols.target.set(0, 2, 0);
+let inner = null, innerSig = '', room = 'bridge', buildId = null;
+function rebuildInner(force) {
+  let sig, make;
+  if (mode === 'interior') { sig = JSON.stringify([room, S.upg[R.ROOMS[room].upg], S.decor[room], room === 'hangarbay' && S.fleet[0] && [S.fleet[0].parts, S.fleet[0].paint]]); make = () => V.roomScene(room, S.upg[R.ROOMS[room].upg], S.decor[room], room === 'hangarbay' && S.fleet[0] ? { center: V.craftMesh(S.fleet[0]) } : {}); }
+  else if (mode === 'build') { const c = S.fleet.find(f => f.id === buildId); sig = JSON.stringify(['build', c.id, c.parts, c.partLv, c.paint]); make = () => { const m = V.craftMesh(c); m.scale.setScalar(1.6); return V.roomScene('workshop', S.upg.workshop, [], { center: m }); }; }
+  else return;
+  if (sig === innerSig && !force && inner) return; innerSig = sig;
+  if (inner) inner.traverse(o => o.isInstancedMesh && o.dispose());
+  inner = make(); inner.environment = ENV; inner.environmentIntensity = 0.3;
+}
 let baseGroup = null, baseSig = '';
 function rebuildBase(force) {
-  const sig = JSON.stringify([S.upg, S.fleet.map(f => f.type + (f.hp > 0))]);
+  const sig = JSON.stringify([S.upg, S.mship, S.fleet.map(f => [f.parts, f.partLv, f.paint, f.hp > 0])]);
   if (sig === baseSig && !force) return; baseSig = sig;
   if (baseGroup) { base.scene.remove(baseGroup); baseGroup.traverse(o => o.isInstancedMesh && o.dispose()); }
   baseGroup = V.flyingBase(S, CT); base.scene.add(baseGroup); base.scene.userData.tagged = null;
@@ -79,7 +93,7 @@ function stream(s) {
   const fog = { Easy: [45, 150], Medium: [26, 100], Hard: [14, 62] }[s.diff];
   const warm = reg.id === 'ash', cold = reg.id === 'frost';
   const scene = V.makeWorld({ fogNear: fog[0], fogFar: fog[1], shadow: 32, seaY: 0.3, top: warm ? 0x5a4a52 : cold ? 0x8ab8e8 : 0x3f86d8, bottom: warm ? 0xb09080 : cold ? 0xe8f0fa : 0xcbe6ff });
-  withEnv(scene); const isl = V.island(24, V.PALETTES[reg.id], hashN(s.id + reg.id)); scene.add(isl);
+  withEnv(scene); const isl = V.island(24, V.PALETTES[reg.id], hashN(s.id + reg.id), true); scene.add(isl);
   const clickables = [], sparks = [];
   reg.marks.forEach((k, i) => {
     const a = i / 3 * Math.PI * 2 + 0.5, x = Math.cos(a) * 14, z = Math.sin(a) * 14;
@@ -145,14 +159,13 @@ const targetOf = id => id && id.startsWith('c:') ? R.contractTarget(S, id.slice(
 function startRaid() {
   const s = targetOf(plan.target), reg = R.region(s.region), mods = R.raidMods(S, plan.crafts, plan.approach);
   const scene = withEnv(V.makeWorld({ shadow: 44, fogNear: 100, fogFar: 420 })), fx = V.particles(scene);
-  const isl = V.island(30, V.PALETTES[reg.id], hashN(s.id + reg.id) + 11); scene.add(isl); const H = (x, z) => isl.userData.heightAt(x, z);
+  const isl = V.island(30, V.PALETTES[reg.id], hashN(s.id + reg.id) + 11, true); scene.add(isl); const H = (x, z) => isl.userData.heightAt(x, z);
   (s.contract ? [] : reg.marks).forEach((k, i) => { const a = i / 3 * Math.PI * 2 + 0.9, x = Math.cos(a) * 23, z = Math.sin(a) * 23; const L = V.landmark(k); L.position.set(x, H(x, z), z); L.rotation.y = -a - Math.PI / 2; scene.add(L); });
   const h0 = H(0, 0), house = V.streamerHouse(s.color, s.def); house.position.y = h0; scene.add(house);
   const avatar = V.blockPerson(s.color); avatar.position.set(3, h0 + 0.6, 6); scene.add(avatar);
   const crates = []; for (let i = 0; i < s.crates; i++) { const a = i * 2.39 + 0.4, r = 7 + (i % 3) * 4.5, x = Math.cos(a) * r, z = Math.sin(a) * r; const g = new THREE.Group(); V.box(g, 1.3, 1.1, 1.1, 0, 0.55, 0, 0x9a6a2a); V.box(g, 1.35, 0.25, 1.15, 0, 0.75, 0, 0xffd24a, { emissive: 0xffb000, emissiveIntensity: 1.2 }); g.position.set(x, H(x, z), z); scene.add(g);
     const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.6, 22, 8, 1, true), new THREE.MeshBasicMaterial({ color: 0xffd24a, transparent: true, opacity: 0.22, depthWrite: false, blending: THREE.AdditiveBlending })); beam.position.set(x, g.position.y + 11, z); scene.add(beam);
     crates.push({ g, beam, taken: false }); }
-  const foam = new THREE.Mesh(new THREE.RingGeometry(29, 33, 64), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.35, depthWrite: false })); foam.rotation.x = -Math.PI / 2; foam.position.y = 0.45; scene.add(foam);
   const turrets = []; const nT = Math.min(10, s.def * 2);
   for (let i = 0; i < nT; i++) {
     const a = i / nT * Math.PI * 2 + 0.2, r = 11 + (i % 2) * 7, x = Math.cos(a) * r, z = Math.sin(a) * r, g = new THREE.Group();
@@ -169,13 +182,13 @@ function startRaid() {
     lights.push({ lamp: new THREE.Vector3(tx, ty + 9.4, tz), a: Math.random() * 6, cone, spot, p: new THREE.Vector3() });
   }
   const drones = []; for (let i = 0; i < Math.max(0, s.def - 2); i++) { const m = V.craftMesh('infil', 0xff3a5a); m.scale.setScalar(0.8); scene.add(m); drones.push({ m, a: i * 2.2, hp: 2, alive: true, cd: 2, pos: new THREE.Vector3(14, 12, 0) }); }
-  const home = V.flyingBase(S, CT); home.scale.setScalar(0.7); home.position.set(0, 30, 175); scene.add(home);
+  const home = V.flyingBase(S, CT); home.scale.setScalar(0.7); home.rotation.y = -Math.PI / 2; home.position.set(0, 30, 175); scene.add(home);
   const ring = new THREE.Mesh(new THREE.TorusGeometry(5.5, 0.35, 10, 40), new THREE.MeshStandardMaterial({ color: 0x7dffb0, emissive: 0x3aff8a, emissiveIntensity: 2 })); ring.position.set(0, 13, 62); scene.add(ring);
   const fleet = plan.crafts.map((id, i) => { const c = S.fleet.find(f => f.id === id), m = V.craftMesh(c.type, CT[c.type].color); scene.add(m); return { c, m, hp: c.hp, max: R.craftMax(c), alive: true, off: new THREE.Vector3(...FORM[i]), pos: new THREE.Vector3(0, 30, 172).add(new THREE.Vector3(...FORM[i])) }; });
   const rope = new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3()]), new THREE.LineBasicMaterial({ color: 0xffe08a })); rope.visible = false; scene.add(rope);
   const cam = new THREE.PerspectiveCamera(58, 1, 0.5, 1200); cam.position.set(14, 40, 200);
   raid = { s, mods, drones, scrap: 0, wander: new THREE.Vector3(3, 0, 6), scene, fx, H, house, avatar, crates, turrets, lights, home, ring, fleet, rope, cam, phase: 'travel', t: 0, time: mods.time, alarm: 0, alarmed: false, carried: 0, winch: 0, bolts: [], lead: new THREE.Vector3(0, 30, 172), vel: new THREE.Vector3(), visited: false, fireCd: 0 };
-  setMode('raid'); renderRaidUI(); sfx('launch'); toast(`Fleet launched from the flying base → ${s.name}`);
+  setMode('raid'); renderRaidUI(); sfx('launch'); toast(`Fleet launched from the mothership → ${s.name}`);
 }
 const leadCraft = () => raid.fleet.find(f => f.alive);
 function addHanging(f) { const n = raid.hanging = (raid.hanging || 0) + 1; const holder = raid.fleet.filter(x => x.alive).find(x => x.c.type === 'cargo') || f; V.box(holder.m, 0.8, 0.7, 0.7, (n % 2 ? -0.5 : 0.5), -1.2 - Math.floor((n - 1) / 2) * 0.8, 0, 0xffc040, { emissive: 0xffa000, emissiveIntensity: 0.8 }); }
@@ -203,22 +216,22 @@ function updRaid(dt) {
     const k = Math.min(1, r.t / 3.8), e = k * k * (3 - 2 * k);
     r.lead.set(0, 30 - 17 * e, 172 - 122 * e); r.vel.set(0, 0, -30);
     r.cam.position.lerp(new THREE.Vector3(Math.sin(k * 2) * 18, r.lead.y + 10, r.lead.z + 22), Math.min(1, dt * 3)); r.cam.lookAt(r.lead.x, r.lead.y - 3, r.lead.z - 30);
-    if (k >= 1) { r.phase = 'raid'; r.t = 0; r.vel.set(0, 0, 0); toast('Take control! WASD / joystick · hold SPACE to winch loot'); }
+    if (k >= 1) { r.phase = 'raid'; r.t = 0; r.vel.set(0, 0, 0); toast('Take control! WASD move · SPACE/SHIFT up/down · E pick up · R dock'); }
   } else if (r.phase === 'raid' && lead) {
     r.time -= dt;
     let ix = (keys.KeyD || keys.ArrowRight ? 1 : 0) - (keys.KeyA || keys.ArrowLeft ? 1 : 0) + joy.x, iz = (keys.KeyS || keys.ArrowDown ? 1 : 0) - (keys.KeyW || keys.ArrowUp ? 1 : 0) + joy.y;
     const len = Math.hypot(ix, iz); if (len > 1) { ix /= len; iz /= len; }
-    const winching = keys.Space || keys.winch;
+    const winching = keys.KeyE || keys.winch, vy = (keys.Space || keys.up ? 1 : 0) - (keys.ShiftLeft || keys.ShiftRight || keys.down ? 1 : 0);
     const spd = 13 * r.mods.speed * (winching ? 0.45 : 1);
     r.vel.lerp(new THREE.Vector3(ix * spd, 0, iz * spd), Math.min(1, dt * 4));
     r.lead.addScaledVector(r.vel, dt);
     const d0 = Math.hypot(r.lead.x, r.lead.z); if (d0 > 80) r.lead.multiplyScalar(80 / d0);
     if (d0 < 32) r.visited = true;
-    const gh = Math.max(0, r.H(r.lead.x, r.lead.z)), ty = winching ? gh + 3.4 : 13;
-    r.lead.y += (ty - r.lead.y) * Math.min(1, dt * 3);
+    const gh = Math.max(0, r.H(r.lead.x, r.lead.z));
+    r.lead.y = THREE.MathUtils.clamp(r.lead.y + vy * 9 * dt, gh + 2.2, 34);
     // winch loot
     let near = null, nd = 99; r.crates.forEach(c => { if (c.taken) return; const d = Math.hypot(c.g.position.x - r.lead.x, c.g.position.z - r.lead.z); if (d < nd) { nd = d; near = c; } });
-    r.rope.visible = false;
+    r.rope.visible = false; r.nearCrate = near && nd < 2.8 && r.lead.y < gh + 5 && r.carried < capacity();
     if (winching && near && nd < 2.8 && r.lead.y < gh + 5) {
       if (r.carried >= capacity()) { if (!r.fullWarn) { toast('Cargo full — fly to the green extraction ring', true); r.fullWarn = true; } }
       else {
@@ -249,7 +262,7 @@ function updRaid(dt) {
     });
     // guard drones (simulated streamer security)
     r.drones.forEach(d => {
-      if (!d.alive) { d.m.position.y = Math.max(-2, d.m.position.y - dt * 8); d.m.rotation.z += dt * 4; return; }
+      if (!d.alive) { d.m.position.y = Math.max(-80, d.m.position.y - dt * 14); d.m.rotation.z += dt * 4; return; }
       const dl = d.pos.distanceTo(r.lead), chase = dl < (r.alarmed ? 26 : 15) * r.mods.detect;
       const goal = chase ? r.lead.clone().add(new THREE.Vector3(Math.sin(t + d.a) * 4, 1.5, Math.cos(t + d.a) * 4)) : new THREE.Vector3(Math.cos(t * 0.4 + d.a) * 15, 12, Math.sin(t * 0.4 + d.a) * 15);
       d.pos.lerp(goal, Math.min(1, dt * (chase ? 0.9 : 0.6))); d.m.position.copy(d.pos); d.m.lookAt(chase ? r.lead : goal); d.m.userData.update(t, dt);
@@ -273,7 +286,8 @@ function updRaid(dt) {
       r.alarmed = true; sfx('alarm'); setTimeout(() => sfx('alarm'), 350); toast(`ALARM! ${r.s.name}'s base is on full alert`, true);
       if (r.s.id === 'bandit') { const c = r.crates.find(x => !x.taken); if (c) { c.taken = true; r.scene.remove(c.g); r.scene.remove(c.beam); toast('ByteBandit hid a loot crate!', true); } }
     }
-    if (r.visited && r.lead.distanceTo(r.ring.position) < 7) endRaid(true, 'Extracted');
+    r.inRing = r.visited && r.lead.distanceTo(r.ring.position) < 8;
+    if (r.inRing && (keys.KeyR || keys.dock)) endRaid(true, 'Docked with the mothership');
     else if (r.time <= 0) endRaid(false, 'Out of time — reinforcements forced a retreat', Math.floor(r.carried / 2));
   }
   // bolts
@@ -288,13 +302,13 @@ function updRaid(dt) {
   const heading = Math.atan2(r.vel.x, r.vel.z) || Math.PI;
   let slot = 0;
   r.fleet.forEach(f => {
-    if (!f.alive) { f.m.position.y = Math.max(-2, f.m.position.y - dt * 9); f.m.rotation.z += dt * 3; return; }
+    if (!f.alive) { f.m.position.y = Math.max(-80, f.m.position.y - dt * 14); f.m.rotation.z += dt * 3; return; }
     const target = r.lead.clone().add(f.off.clone().set(FORM[slot][0], FORM[slot][1], FORM[slot][2])); slot++;
     f.pos.lerp(target, Math.min(1, dt * (slot === 1 ? 12 : 3))); f.m.position.copy(f.pos);
     if (r.vel.lengthSq() > 1) f.m.rotation.y += (((heading - f.m.rotation.y + Math.PI * 3) % (Math.PI * 2)) - Math.PI) * Math.min(1, dt * 5);
     f.m.rotation.z = THREE.MathUtils.lerp(f.m.rotation.z, -r.vel.x * 0.03, dt * 4);
     f.m.userData.update(t, dt);
-    f.trail = (f.trail || 0) - dt; if (f.trail <= 0 && r.phase !== 'done') { f.trail = 0.06; const back = new THREE.Vector3(0, 0, -1.6).applyQuaternion(f.m.quaternion).add(f.m.position); r.fx.burst(back, CT[f.c.type].color, 1, 0.6, 0.22, -1, 0.35); }
+    f.trail = (f.trail || 0) - dt; if (f.trail <= 0 && r.phase !== 'done') { f.trail = 0.06; const back = new THREE.Vector3(0, 0, -1.6).applyQuaternion(f.m.quaternion).add(f.m.position); r.fx.burst(back, f.c.paint || CT[f.c.type].color, 1, 0.6, 0.22, -1, 0.35); }
   });
   if (r.phase !== 'travel' && lead) { r.cam.position.lerp(new THREE.Vector3(r.lead.x, r.lead.y + 15, r.lead.z + 19), Math.min(1, dt * 3)); r.cam.lookAt(r.lead.x, r.lead.y - 3, r.lead.z - 7); }
   if (r.shake > 0) { r.shake -= dt; r.cam.position.x += (Math.random() - 0.5) * r.shake * 2; r.cam.position.y += (Math.random() - 0.5) * r.shake * 2; }
@@ -306,13 +320,13 @@ function renderRaidUI() {
   $('#raidUI').innerHTML = `
     <div class="rtop"><b>RAID · ${esc(r.s.name)}</b><span id="rtime"></span><div class="alarm"><span>ALARM</span><div class="bar"><i id="ralarm"></i></div></div><button data-a="abort" class="ghost">Abort</button></div>
     <div class="rfleet" id="rfleet"></div><canvas id="radar" width="150" height="150"></canvas><div id="flash"></div>
-    <div class="rbottom"><span id="rcargo"></span><span class="hint">WASD/arrows fly · hold <b>SPACE</b> over a glowing crate to winch${r.mods.canFire ? ' · <b>F</b> fire at turrets' : ''} · fly into the <b style="color:#7dffb0">green ring</b> to escape</span></div>
-    <div class="touch"><div id="joy"><div id="knob"></div></div><div class="tbtns"><button id="bWinch">WINCH</button>${r.mods.canFire ? '<button id="bFire">FIRE</button>' : ''}</div></div>`;
+    <div class="rbottom"><span id="rcargo"></span><span id="rprompt"></span><span class="hint">WASD move · <b>SPACE</b> up · <b>SHIFT</b> down · hold <b>E</b> low over a crate to pick up${r.mods.canFire ? ' · <b>F</b> fire' : ''} · <b>R</b> dock in the <b style="color:#7dffb0">green ring</b></span></div>
+    <div class="touch"><div id="joy"><div id="knob"></div></div><div class="tbtns"><button id="bUp">UP</button><button id="bDn">DOWN</button><button id="bWinch">PICK UP</button><button id="bDock">DOCK</button>${r.mods.canFire ? '<button id="bFire">FIRE</button>' : ''}</div></div>`;
   bindTouch();
 }
 function bindTouch() {
   const hold = (id, k) => { const b = $(id); if (!b) return; b.onpointerdown = e => { e.preventDefault(); keys[k] = true; }; b.onpointerup = b.onpointerleave = b.onpointercancel = () => keys[k] = false; };
-  hold('#bWinch', 'winch'); hold('#bFire', 'fire'); hold('#bUp', 'up'); hold('#bDn', 'down');
+  hold('#bWinch', 'winch'); hold('#bFire', 'fire'); hold('#bUp', 'up'); hold('#bDn', 'down'); hold('#bDock', 'dock');
   const jz = $('#joy'), knob = $('#knob');
   jz.onpointerdown = e => { joy.id = e.pointerId; jz.setPointerCapture(e.pointerId); mv(e); };
   const mv = e => { if (joy.id !== e.pointerId) return; const b = jz.getBoundingClientRect(); let x = (e.clientX - b.left - b.width / 2) / 45, y = (e.clientY - b.top - b.height / 2) / 45; const l = Math.hypot(x, y); if (l > 1) { x /= l; y /= l; } joy.x = x; joy.y = y; knob.style.transform = `translate(${x * 34}px,${y * 34}px)`; };
@@ -333,6 +347,7 @@ function renderRaidHUD() {
   const r = raid, tm = $('#rtime'); if (!tm) return;
   tm.textContent = r.phase === 'travel' ? 'EN ROUTE…' : `⏱ ${Math.max(0, Math.ceil(r.time))}s`;
   $('#ralarm').style.width = r.alarm + '%'; $('#ralarm').className = r.alarmed ? 'hot' : '';
+  const rp = $('#rprompt'); if (rp) rp.innerHTML = r.inRing ? '<b class="prompt">Press R to DOCK</b>' : r.nearCrate ? '<b class="prompt">Hold E to pick up</b>' : '';
   $('#rcargo').textContent = `Loot ${r.carried}/${capacity()} · crates left ${r.crates.filter(c => !c.taken).length}`;
   $('#rfleet').innerHTML = r.fleet.map(f => `<div class="${f.alive ? '' : 'down'}"><span>${CT[f.c.type].name}</span><div class="bar"><i style="width:${f.hp / f.max * 100}%"></i></div></div>`).join('');
 }
@@ -342,38 +357,39 @@ function endRaid(success, reason, salvage) {
   const out = r.s.contract ? R.resolveContract(S, r.s.id, res) : R.resolveRaid(S, r.s.id, res); save();
   plan.crafts = plan.crafts.filter(id => S.fleet.find(f => f.id === id).hp > 0);
   showModal(`<h2 class="${success ? 'ok' : 'bad'}">${success ? 'RAID COMPLETE' : 'RAID FAILED'}</h2><p>${esc(reason)}</p><ul>${out.lines.map(l => `<li>${esc(l)}</li>`).join('')}</ul>
-    <p class="dim">Fleet returned to the flying base. Repair damaged craft in the Hangar and spend loot on upgrades.</p><button class="primary" data-a="home">Return to flying base</button>`);
+    <p class="dim">Fleet returned to the mothership. Repair damaged craft in the Hangar and spend loot on upgrades.</p><button class="primary" data-a="home">Return to mothership</button>`);
 }
 function showModal(html) { $('#modal').innerHTML = `<div class="card">${html}</div>`; $('#modal').className = ''; }
 
-// ---------------- helm (fly the flying base, from the Skyfrontier prototype) ----------------
+// ---------------- helm (fly the mothership, from the Skyfrontier prototype) ----------------
 let helm = null;
-function startHelm() { helm = { vel: new THREE.Vector3(), yaw: 0 }; setMode('helm'); toast('At the helm: WASD steer · Q/E altitude · Esc to dock'); $('#raidUI').className = ''; $('#raidUI').innerHTML = `<div class="rtop"><b>HELM · FLYING BASE</b><span id="hstat"></span><button data-a="dock" class="ghost">Dock</button></div><div class="touch"><div id="joy"><div id="knob"></div></div><div class="tbtns"><button id="bUp">UP</button><button id="bDn">DOWN</button></div></div>`; bindTouch(); }
+function startHelm() { helm = { vel: new THREE.Vector3(), yaw: 0 }; setMode('helm'); toast('At the helm: W/S thrust · A/D turn · SPACE/SHIFT up/down · R dock'); $('#raidUI').className = ''; $('#raidUI').innerHTML = `<div class="rtop"><b>HELM · MOTHERSHIP</b><span id="hstat"></span><button data-a="dock" class="ghost">Dock</button></div><div class="touch"><div id="joy"><div id="knob"></div></div><div class="tbtns"><button id="bUp">UP</button><button id="bDn">DOWN</button><button id="bDock">DOCK</button></div></div>`; bindTouch(); }
 function stopHelm() { helm = null; baseGroup.position.set(0, 0, 0); baseGroup.rotation.y = 0; base.cam.position.set(30, 17, 30); controls.target.set(0, 2, 0); setMode('base'); }
 function updHelm(dt) {
   const ep = 1 + 0.08 * S.upg.engines, max = 14 * ep;
   let ix = (keys.KeyD || keys.ArrowRight ? 1 : 0) - (keys.KeyA || keys.ArrowLeft ? 1 : 0) + joy.x, iz = (keys.KeyS || keys.ArrowDown ? 1 : 0) - (keys.KeyW || keys.ArrowUp ? 1 : 0) + joy.y;
-  const up = (keys.KeyE || keys.up ? 1 : 0) - (keys.KeyQ || keys.down ? 1 : 0);
-  helm.yaw -= ix * dt * 0.9; const fwd = new THREE.Vector3(Math.sin(helm.yaw), 0, Math.cos(helm.yaw));
-  helm.vel.lerp(fwd.multiplyScalar(-iz * max).setY(up * 6), dt * 1.5);
+  const up = (keys.Space || keys.up ? 1 : 0) - (keys.ShiftLeft || keys.ShiftRight || keys.down ? 1 : 0);
+  if (keys.KeyR || keys.dock) { keys.KeyR = keys.dock = false; stopHelm(); return; }
+  helm.yaw -= ix * dt * 0.9; const fwd = new THREE.Vector3(-Math.cos(helm.yaw), 0, Math.sin(helm.yaw)); // bow direction
+  helm.vel.lerp(fwd.clone().multiplyScalar(-iz * max).setY(up * 6), dt * 1.5);
   const g = baseGroup; g.position.addScaledVector(helm.vel, dt); g.position.y = THREE.MathUtils.clamp(g.position.y, -25, 40); g.rotation.y = helm.yaw; g.rotation.z = THREE.MathUtils.lerp(g.rotation.z, ix * 0.06, dt * 2);
-  const behind = new THREE.Vector3(Math.sin(helm.yaw), 0, Math.cos(helm.yaw)).multiplyScalar(42).add(g.position).setY(g.position.y + 18);
+  const behind = fwd.clone().multiplyScalar(-46).add(g.position).setY(g.position.y + 18);
   base.cam.position.lerp(behind, dt * 2.5); base.cam.lookAt(g.position.x, g.position.y + 2, g.position.z);
   const hs = $('#hstat'); if (hs) hs.textContent = `ENGINE ${ep.toFixed(2)}× · SPEED ${helm.vel.length().toFixed(0)} u/s · ALT ${String(Math.round(80 + g.position.y)).padStart(3, '0')}`;
 }
 
 // ---------------- modes ----------------
 function setMode(m) {
-  mode = m; controls.enabled = m === 'base'; if (m === 'raid') $('#modal').className = 'hide';
+  mode = m; controls.enabled = m === 'base'; icontrols.enabled = m === 'interior' || m === 'build'; if (icontrols.enabled) { rebuildInner(true); icam.position.set(0, 7, 15); icontrols.target.set(0, 2, 0); } if (m === 'raid') $('#modal').className = 'hide';
   $('#streamUI').className = m === 'stream' ? '' : 'hide'; $('#raidUI').className = m === 'raid' || m === 'helm' ? '' : 'hide';
   $('#panel').classList.toggle('dimmed', m === 'raid' || m === 'helm'); $('#feed').classList.toggle('hide', m !== 'base');
   if (m !== 'raid' && raid) { raid.scene.traverse(o => o.isInstancedMesh && o.dispose()); raid = null; }
   resize();
 }
-const cur = () => mode === 'stream' ? { scene: watching.st.scene, cam: watching.st.cam } : mode === 'raid' ? { scene: raid.scene, cam: raid.cam } : base;
+const cur = () => (mode === 'interior' || mode === 'build') && inner ? { scene: inner, cam: icam } : mode === 'stream' ? { scene: watching.st.scene, cam: watching.st.cam } : mode === 'raid' ? { scene: raid.scene, cam: raid.cam } : base;
 
 // ---------------- UI panel ----------------
-const TABS = [['base', 'Base'], ['hangar', 'Hangar'], ['streams', 'Streams'], ['map', 'Map'], ['crew', 'Crew'], ['raid', 'Raid']];
+const TABS = [['base', 'Base'], ['inside', 'Inside'], ['hangar', 'Hangar'], ['streams', 'Streams'], ['map', 'Map'], ['crew', 'Crew'], ['raid', 'Raid']];
 const pips = (l, m = 3) => `<span class="pips">${Array.from({ length: m }, (_, i) => `<i class="${i < l ? 'on' : ''}"></i>`).join('')}</span>`;
 const hpBar = (v, m) => `<div class="bar sm"><i style="width:${Math.max(0, v / m * 100)}%;background:${v / m > 0.5 ? '#9ef06c' : v / m > 0.25 ? '#f2c24b' : '#ff6a4d'}"></i></div>`;
 const craftOwner = id => S.crew.filter(m => m.craft === id).map(m => m.name).join(', ');
@@ -387,9 +403,36 @@ function objective() {
   if (S.coins >= 150) return ['Spend loot: upgrade the base, fleet or crew', 'base'];
   return ['Locate a bigger target and raid again', 'streams'];
 }
+function tabInside() {
+  const r = R.ROOMS[room], l = S.upg[r.upg], dec = S.decor[room];
+  return `<h2>Inside the Mothership</h2><p class="dim">Walk through your HQ. Drag to look around. Rooms gain machinery as you upgrade them; decorate them to raise crew morale (+2% loot per item, now ${R.morale(S)}).</p>
+  <div class="chips">${Object.entries(R.ROOMS).map(([k, v]) => `<button class="chipbtn ${k === room ? 'sel' : ''}" data-a="room" data-x="${k}">${v.name}</button>`).join('')}</div>
+  <div class="card"><div class="row"><b>${r.name}</b>${pips(l)}</div><small>Linked upgrade: ${R.UPGRADES[r.upg].name}. ${l ? 'Now: ' + R.UPGRADES[r.upg].desc(l) : 'Not built yet'}</small>
+  ${l >= R.UPG_MAX ? '<small class="ok">MAX</small>' : `<button data-a="roomUp" ${S.coins < R.upgCost(S, r.upg) ? 'disabled' : ''}>Upgrade room · ${R.upgCost(S, r.upg)}🪙</button>`}</div>
+  <h3>Decor slots</h3>${dec.map((k, i) => `<div class="card"><div class="row"><b>Slot ${i + 1}: ${k ? R.DECOR[k].name : 'empty'}</b>${k ? `<button class="ghost" data-a="decor" data-x="${i}:">Remove</button>` : ''}</div>
+    <div class="chips">${Object.entries(R.DECOR).map(([dk, d]) => `<button class="chipbtn ${dk === k ? 'sel' : ''}" data-a="decor" data-x="${i}:${dk}" ${S.coins < d.cost && dk !== k ? 'disabled' : ''}>${d.name} · ${d.cost}🪙</button>`).join('')}</div></div>`).join('')}`;
+}
+function tabBuild() {
+  const c = S.fleet.find(f => f.id === buildId); if (!c) { tab = 'hangar'; return tabHangar(); }
+  const t = CT[c.type], ab = [...R.craftAbilities(c)].filter(a => a !== c.type).map(a => CT[a] ? CT[a].role : a);
+  return `<h2>Shipyard · ${t.name}</h2><p class="dim">Build your own craft: swap parts, level them up with coins + scrap, and paint it. Drag to inspect.</p>
+  <div class="card"><div class="kv"><span>Hull</span><b>${R.craftMax(c)}</b></div><div class="kv"><span>Speed</span><b>${R.craftSpeed(c).toFixed(2)}</b></div><div class="kv"><span>Cargo</span><b>${R.craftCargo(c)}</b></div>
+  <div class="kv"><span>Role</span><b>${t.role}${ab.length ? ' + ' + ab.join(', ') : ''}</b></div></div>
+  ${R.SLOTS.map(sl => { const cur = c.parts[sl], lv = c.partLv[sl], k = R.partUpCost(c, sl); return `<div class="card"><div class="row"><b>${sl[0].toUpperCase() + sl.slice(1)}: ${R.PARTS[sl][cur].name}</b>${cur !== 'none' ? pips(lv) : ''}</div>
+    ${cur !== 'none' && lv < 3 ? `<button data-a="partUp" data-x="${sl}" ${S.coins < k.coins || S.scrap < k.scrap ? 'disabled' : ''}>Upgrade part Lv${lv + 1} · ${k.coins}🪙 + ${k.scrap}⚙</button>` : ''}
+    <div class="chips">${Object.entries(R.PARTS[sl]).map(([pk, p]) => `<button class="chipbtn ${pk === cur ? 'sel' : ''}" data-a="part" data-x="${sl}:${pk}" ${S.coins < p.cost && pk !== cur ? 'disabled' : ''} title="${partTip(p)}">${p.name}${pk === cur ? '' : ` · ${p.cost}🪙`}</button>`).join('')}</div></div>`; }).join('')}
+  <h3>Paint</h3><div class="chips">${R.PAINTS.map(p => `<button class="swatch ${p === c.paint ? 'sel' : ''}" data-a="paint" data-x="${p}" style="background:#${p.toString(16).padStart(6, '0')}"></button>`).join('')}</div>
+  <button data-a="tab" data-x="hangar">← Back to hangar</button>`;
+}
+const partTip = p => [p.hp && `hull ${p.hp > 0 ? '+' : ''}${p.hp}`, p.speed && `speed ${p.speed > 0 ? '+' : ''}${p.speed}`, p.cargo && `cargo +${p.cargo}`, p.ability && `ability: ${CT[p.ability].role}`, p.alarm && 'quieter', p.detect && 'harder to detect'].filter(Boolean).join(', ') || 'no stat change';
 function tabBase() {
   const tier = Object.values(S.upg).reduce((a, b) => a + b, 0);
-  return `<h2>Main Flying Base</h2><p class="dim">Your crew's home in the sky. Every upgrade is built onto the base you see.</p>
+  const ms = S.mship;
+  return `<h2>Your Mothership</h2><p class="dim">Your crew's custom-built flying HQ. Every upgrade is built onto the ship you see.</p>
+  <div class="card"><b>Ship design</b><div class="chips">${Object.entries(R.MSHIPS).map(([k, m]) => `<button class="chipbtn ${k === ms.hull ? 'sel' : ''}" data-a="ms" data-x="hull:${k}" title="${m.desc}">${m.name}${k === ms.hull ? '' : ` · ${m.cost}🪙`}</button>`).join('')}</div>
+    <small>${R.MSHIPS[ms.hull].name}: ${R.MSHIPS[ms.hull].desc}</small>
+    <small>Hull paint</small><div class="chips">${R.MS_PAINTS.map(p => `<button class="swatch ${p === ms.paint ? 'sel' : ''}" data-a="ms" data-x="paint:${p}" style="background:#${p.toString(16).padStart(6, '0')}"></button>`).join('')}</div>
+    <small>Trim &amp; lights</small><div class="chips">${R.MS_TRIMS.map(p => `<button class="swatch ${p === ms.trim ? 'sel' : ''}" data-a="ms" data-x="trim:${p}" style="background:#${p.toString(16).padStart(6, '0')}"></button>`).join('')}</div></div>
   <div class="kv"><span>Day ${S.day}</span><button data-a="rest">Rest a day ⏭</button></div>
   <p class="dim">Resting recharges the shield, lets streamers restock loot and your engineers patch up the fleet (+${10 + 5 * S.upg.workshop} hull per craft).</p>
   <div class="kv"><span>Base tier</span><b>${tier} / 24</b></div>
@@ -399,7 +442,7 @@ function tabBase() {
   <div class="kv"><span>Shield</span><b>${S.shield} / ${R.shieldMax(S)}</b></div><div class="bar sm"><i style="width:${S.shield / R.shieldMax(S) * 100}%;background:#6ad8ff"></i></div>
   <div class="kv"><span>Scrap</span><b>${S.scrap} ⚙ (used for craft refits)</b></div>
   <div class="kv"><span>Fleet</span><b>${S.fleet.length} / ${R.maxOwned(S)} craft · launch ${R.launchSlots(S)}</b></div>
-  <button class="primary" data-a="helm">🛞 Take the helm — fly the base</button>
+  <button class="primary" data-a="helm">🛞 Take the helm — fly the mothership</button>
   <h3>Sky contracts</h3>${R.CONTRACTS.map(c => { const done = S.contracts.find(x => x.id === c.id).done; return `<div class="card"><div class="row"><b>📜 ${esc(c.name)}</b>${done ? '<span class="ok">DONE</span>' : `<span class="role">Def ${c.def}</span>`}</div><small>${esc(c.desc)}</small>${done ? '' : `<button data-a="contract" data-x="${c.id}">Plan contract · ${c.coins}🪙 reward</button>`}</div>`; }).join('')}
   <h3>Upgrades</h3>
   <div class="grid">${Object.entries(R.UPGRADES).map(([k, u]) => { const l = S.upg[k], max = l >= R.UPG_MAX; return `<div class="card up">
@@ -413,8 +456,8 @@ function tabHangar() {
     <div class="row"><b>${t.name}</b><span class="role">${t.role}</span>${pips(c.lvl)}</div>
     <small>${t.desc}</small>
     <div class="kv"><span>Hull ${Math.round(c.hp)}/${mx}${c.hp <= 0 ? ' · DOWNED' : ''}</span><span>Spd ${R.craftSpeed(c).toFixed(2)} · Cargo ${R.craftCargo(c)}</span></div>${hpBar(c.hp, mx)}
-    <small>Crew: ${esc(craftOwner(c.id) || 'none')}</small>
-    <div class="row">${rc ? `<button data-a="repair" data-x="${c.id}" ${S.coins < rc ? 'disabled' : ''}>Repair · ${rc}🪙</button>` : ''}
+    <small>Crew: ${esc(craftOwner(c.id) || 'none')} · Parts: ${R.SLOTS.map(sl => R.PARTS[sl][c.parts[sl]].name).join(', ')}</small>
+    <div class="row"><button class="primary" data-a="build" data-x="${c.id}">🔧 Customise</button>${rc ? `<button data-a="repair" data-x="${c.id}" ${S.coins < rc ? 'disabled' : ''}>Repair · ${rc}🪙</button>` : ''}
     ${c.lvl < 3 ? `<button data-a="craftUp" data-x="${c.id}" ${S.coins < R.craftUpCost(c) || S.scrap < R.craftUpScrap(c) || c.lvl > S.upg.workshop ? 'disabled' : ''}>Refit Lv${c.lvl + 1} · ${R.craftUpCost(c)}🪙 + ${R.craftUpScrap(c)}⚙</button>` : ''}</div></div>`; }).join('')}
   <h3>Shipyard</h3>${Object.entries(CT).filter(([k]) => !owned.has(k)).map(([k, t]) => `<div class="card craft" style="--c:#${t.color.toString(16).padStart(6, '0')}"><div class="row"><b>${t.name}</b><span class="role">${t.role}</span></div><small>${t.desc} · Hull ${t.hp} · Cargo ${t.cargo}</small>
     <button data-a="buyCraft" data-x="${k}" ${S.coins < t.cost || S.fleet.length >= R.maxOwned(S) ? 'disabled' : ''}>${S.fleet.length >= R.maxOwned(S) ? 'Hangar full' : `Build · ${t.cost}🪙`}</button></div>`).join('') || '<p class="dim">Every craft type owned.</p>'}`;
@@ -466,18 +509,27 @@ function tabRaid() {
   <p class="dim">${{ stealth: 'Stealth: −30% turret detection, −35% alarm gain.', distraction: 'Distraction: half the turrets look away for the first 20 seconds.', assault: 'Assault: turrets start damaged and fire faster; loot −10% (smashed crates).' }[plan.approach]}</p>
   <button class="primary big" data-a="launch" ${plan.crafts.length ? '' : 'disabled'}>🚀 LAUNCH FLEET</button>`}`;
 }
-const TABFN = { base: tabBase, hangar: tabHangar, streams: tabStreams, map: tabMap, crew: tabCrew, raid: tabRaid };
+const TABFN = { inside: tabInside, build: tabBuild, base: tabBase, hangar: tabHangar, streams: tabStreams, map: tabMap, crew: tabCrew, raid: tabRaid };
 function renderUI() {
   $('#stats').innerHTML = `<span>🪙 <b>${S.coins}</b></span><span>★ <b>${S.rep}</b> rep</span><span>Day <b>${S.day}</b></span><span>Hull <b>${S.baseHp}/${R.baseMax(S)}</b></span><span>Shield <b>${S.shield}/${R.shieldMax(S)}</b></span><span>⚙ <b>${S.scrap}</b> scrap</span>`;
   const [obj, otab] = objective(); $('#obj').innerHTML = `<span>NEXT</span> ${esc(obj)}`; $('#obj').dataset.x = otab;
-  $('#tabs').innerHTML = TABS.map(([k, n]) => `<button class="${k === tab ? 'sel' : ''}" data-a="tab" data-x="${k}">${n}</button>`).join('');
+  $('#tabs').innerHTML = TABS.map(([k, n]) => `<button class="${k === tab || (tab === 'build' && k === 'hangar') ? 'sel' : ''}" data-a="tab" data-x="${k}">${n}</button>`).join('');
   const st = $('#tab').scrollTop; $('#tab').innerHTML = TABFN[tab](); $('#tab').scrollTop = st;
   $('#feed').innerHTML = S.feed.slice(0, 6).map(f => `<div class="${f.kind}"><i>D${f.day}</i> ${esc(f.msg)}</div>`).join('');
-  rebuildBase();
+  rebuildBase(); rebuildInner();
 }
 
 const ACTIONS = {
-  tab: x => { tab = x; $('#tab').scrollTop = 0; if (mode === 'stream') { watching = null; setMode('base'); } },
+  tab: x => { tab = x; $('#tab').scrollTop = 0; if (mode === 'stream') watching = null;
+    if (x === 'inside') setMode('interior'); else if (x === 'build') setMode('build'); else if (mode !== 'base') setMode('base'); },
+  room: x => { room = x; rebuildInner(true); },
+  ms: x => { const [k, v] = x.split(':'); return R.setMship(S, k, k === 'hull' ? v : +v); },
+  build: x => { buildId = x; ACTIONS.tab('build'); },
+  part: x => { const [slot, key] = x.split(':'); return R.swapPart(S, buildId, slot, key); },
+  partUp: x => R.upgradePart(S, buildId, x),
+  paint: x => R.paintCraft(S, buildId, +x),
+  roomUp: () => R.buyUpgrade(S, R.ROOMS[room].upg),
+  decor: x => { const [i, k] = x.split(':'); return R.placeDecor(S, room, +i, k || null); },
   upg: x => R.buyUpgrade(S, x), repairBase: () => R.repairBase(S), buyCraft: x => R.buyCraft(S, x),
   craftUp: x => R.upgradeCraft(S, x), repair: x => R.repairCraft(S, x), recruit: x => R.recruit(S, x), train: x => R.train(S, x),
   watch: x => { watch(x); }, leave: () => { watching = null; setMode('base'); },
@@ -519,8 +571,8 @@ sndBtn.onclick = () => { soundOn = !soundOn; try { localStorage.setItem('bw-soun
 const HELP = `<h2 class="ok">HOW TO PLAY</h2><ol class="help">
   <li><b>Streams</b> — watch a fictional AI streamer and click landmarks in the background to record clues.</li>
   <li><b>Map</b> — compare clues with the landmark atlas and tap the region where their base must be.</li>
-  <li><b>Raid</b> — pick craft, crew and an approach, then launch your fleet from the flying base.</li>
-  <li><b>Fly</b> — WASD / joystick. Hold <b>SPACE</b> over glowing crates to winch loot. Avoid turrets, searchlights and drones. Escape through the <b style="color:#7dffb0">green ring</b>.</li>
+  <li><b>Raid</b> — pick craft, crew and an approach, then launch your fleet from the mothership.</li>
+  <li><b>Fly</b> — WASD / joystick. <b>SPACE</b> up, <b>SHIFT</b> down. Fly low and hold <b>E</b> over a glowing crate to pick it up. Avoid turrets, searchlights and drones. Fly into the <b style="color:#7dffb0">green ring</b> and press <b>R</b> to dock.</li>
   <li><b>Upgrade</b> — spend loot on your base, fleet and crew. Bigger targets fight back harder.</li></ol>
   <p class="dim">Streamers, streams and chat are simulated locally. Progress saves on this device.</p><button class="primary" data-a="closeModal">Let's raid</button>`;
 $('#help').onclick = () => showModal(HELP);
@@ -551,7 +603,7 @@ canvas.addEventListener('pointermove', e => {
   const b = canvas.getBoundingClientRect(); ptr.set((e.clientX - b.left) / b.width * 2 - 1, -(e.clientY - b.top) / b.height * 2 + 1);
   ray.setFromCamera(ptr, watching.st.cam); canvas.style.cursor = ray.intersectObjects(watching.st.clickables, true).length ? 'zoom-in' : 'default';
 });
-addEventListener('keydown', e => { if (e.code === 'Escape') { if (!$('#modal').classList.contains('hide') && mode !== 'raid') $('#modal').className = 'hide'; else if (mode === 'stream') act('leave'); else if (mode === 'helm') act('dock'); } if (mode !== 'raid' && mode !== 'helm') return; keys[e.code] = true; if (['Space', 'KeyQ', 'KeyE', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) e.preventDefault(); });
+addEventListener('keydown', e => { if (e.code === 'Escape') { if (!$('#modal').classList.contains('hide') && mode !== 'raid') $('#modal').className = 'hide'; else if (mode === 'stream') act('leave'); else if (mode === 'helm') act('dock'); else if (mode === 'interior' || mode === 'build') act('tab', mode === 'build' ? 'hangar' : 'base'); } if (mode !== 'raid' && mode !== 'helm') return; keys[e.code] = true; if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) e.preventDefault(); });
 addEventListener('keyup', e => { keys[e.code] = false; });
 addEventListener('blur', () => Object.keys(keys).forEach(k => keys[k] = false));
 
@@ -576,6 +628,7 @@ function frame() {
     st.sparks.forEach((x, i) => { x.position.y += Math.sin(T * 3 + i) * 0.02; x.rotation.y += dt * 2; });
     chatTimer += dt; if (chatTimer > 2.6) { chatTimer = 0; watching.chat.push(chatLine(s)); renderStreamUI(); }
   } else if (mode === 'raid') updRaid(dt);
+  else if ((mode === 'interior' || mode === 'build') && inner) { icontrols.update(); inner.userData.update(T, dt); }
   const c = cur(); V.animateTagged(c.scene, T, dt);
   renderer.render(c.scene, c.cam);
   requestAnimationFrame(frame);

@@ -49,10 +49,95 @@ export const UPG_MAX = 3;
 const NAMES = ['Juno', 'Kip', 'Mara', 'Tess', 'Ozzy', 'Bram', 'Nell', 'Vik', 'Lio', 'Pax', 'Remy', 'Sol', 'Wren', 'Zed', 'Ivo', 'Cass'];
 const uid = () => Math.random().toString(36).slice(2, 8);
 
-export function newCraft(type) { const t = CRAFT_TYPES[type]; return { id: uid(), type, lvl: 1, hp: t.hp }; }
-export const craftMax = c => Math.round(CRAFT_TYPES[c.type].hp * (1 + 0.2 * (c.lvl - 1)));
-export const craftSpeed = c => CRAFT_TYPES[c.type].speed * (1 + 0.05 * (c.lvl - 1));
-export const craftCargo = c => CRAFT_TYPES[c.type].cargo + (c.lvl >= 3 ? 1 : 0);
+// ---------- custom ship parts ----------
+// every craft is built from 4 part slots + paint. Parts have levels 1-3 that scale their effect.
+export const PARTS = {
+  hull: {
+    light: { name: 'Light frame', hp: -15, speed: 0.1, cost: 120 }, standard: { name: 'Standard hull', hp: 0, speed: 0, cost: 80 },
+    heavy: { name: 'Heavy hull', hp: 40, speed: -0.1, cost: 220 }, airship: { name: 'Airship envelope', hp: 20, speed: -0.12, cargo: 1, cost: 200 },
+    armoured: { name: 'Armoured hull', hp: 75, speed: -0.18, cost: 340 },
+  },
+  engine: {
+    prop: { name: 'Propeller', speed: 0, cost: 60 }, jet: { name: 'Jet', speed: 0.15, cost: 180 },
+    twin: { name: 'Twin jets', speed: 0.25, cost: 300 }, ion: { name: 'Ion drive', speed: 0.3, alarm: 0.85, cost: 420 },
+  },
+  wings: {
+    short: { name: 'Stub wings', hp: 5, speed: -0.03, cost: 50 }, standard: { name: 'Standard wings', speed: 0, cost: 60 },
+    long: { name: 'Glider wings', speed: 0.06, detect: 0.95, cost: 140 }, delta: { name: 'Delta wings', speed: 0.08, alarm: 0.9, cost: 220 },
+  },
+  module: {
+    none: { name: 'Empty bay', cost: 0 }, cargo: { name: 'Cargo pod', cargo: 2, speed: -0.05, cost: 160, ability: 'cargo' },
+    cannon: { name: 'Twin cannon', ability: 'assault', cost: 260 }, repair: { name: 'Repair drone', ability: 'support', cost: 240 },
+    scanner: { name: 'Scanner dish', ability: 'scout', cost: 200 }, cloak: { name: 'Cloak fins', ability: 'infil', cost: 300 },
+    plates: { name: 'Armour plates', hp: 35, speed: -0.06, cost: 150 },
+  },
+};
+export const SLOTS = ['hull', 'engine', 'wings', 'module'];
+export const PAINTS = [0x5fc8ff, 0xf2b84b, 0xa98bff, 0xff6a4d, 0x6dffa0, 0xffffff, 0x2a2f3a, 0xff5fb0, 0xffd24a, 0x3a7a4a];
+export const DEFAULT_PARTS = {
+  scout: { hull: 'light', engine: 'prop', wings: 'long', module: 'scanner' }, cargo: { hull: 'airship', engine: 'prop', wings: 'short', module: 'cargo' },
+  infil: { hull: 'light', engine: 'ion', wings: 'delta', module: 'cloak' }, assault: { hull: 'heavy', engine: 'jet', wings: 'short', module: 'cannon' },
+  support: { hull: 'standard', engine: 'prop', wings: 'standard', module: 'repair' },
+};
+export function withParts(c) {
+  if (!c.parts) { c.parts = { ...DEFAULT_PARTS[c.type] }; c.partLv = { hull: 1, engine: 1, wings: 1, module: 1 }; c.paint = CRAFT_TYPES[c.type].color; }
+  return c;
+}
+const pmul = (c, slot) => 1 + 0.5 * ((c.partLv && c.partLv[slot]) || 1) - 0.5;
+const partSum = (c, key) => SLOTS.reduce((a, sl) => { const p = PARTS[sl][withParts(c).parts[sl]]; return a + (p && p[key] ? p[key] * pmul(c, sl) : 0); }, 0);
+export function newCraft(type) { const c = withParts({ id: uid(), type, lvl: 1, hp: 0 }); c.hp = craftMax(c); return c; }
+export const craftMax = c => Math.max(20, Math.round((CRAFT_TYPES[c.type].hp + partSum(c, 'hp')) * (1 + 0.2 * (c.lvl - 1))));
+export const craftSpeed = c => Math.max(0.4, (CRAFT_TYPES[c.type].speed + partSum(c, 'speed')) * (1 + 0.05 * (c.lvl - 1)));
+export const craftCargo = c => Math.max(1, Math.round(CRAFT_TYPES[c.type].cargo - (DEFAULT_PARTS[c.type].module === 'cargo' ? 2 : 0) - (DEFAULT_PARTS[c.type].hull === 'airship' ? 1 : 0) + partSum(c, 'cargo')) + (c.lvl >= 3 ? 1 : 0));
+export const craftAbilities = c => { const a = new Set([c.type]); const m = PARTS.module[withParts(c).parts.module]; if (m.ability) a.add(m.ability); return a; };
+const partMulProd = (c, key) => SLOTS.reduce((a, sl) => { const p = PARTS[sl][withParts(c).parts[sl]]; return p && p[key] ? a * Math.pow(p[key], pmul(c, sl)) : a; }, 1);
+export const partUpCost = (c, slot) => ({ coins: 80 * c.partLv[slot], scrap: 8 * c.partLv[slot] });
+export function swapPart(S, id, slot, key) {
+  const c = withParts(S.fleet.find(f => f.id === id)); if (c.parts[slot] === key) return 'Already fitted';
+  const e = spend(S, PARTS[slot][key].cost); if (e) return e;
+  const frac = c.hp / craftMax(c); c.parts[slot] = key; c.partLv[slot] = 1; c.hp = Math.round(craftMax(c) * frac);
+  log(S, `${CRAFT_TYPES[c.type].name} fitted with ${PARTS[slot][key].name}`); return null;
+}
+export function upgradePart(S, id, slot) {
+  const c = withParts(S.fleet.find(f => f.id === id)); if (c.partLv[slot] >= 3) return 'Part maxed';
+  if (c.parts[slot] === 'none') return 'Fit a module first';
+  const k = partUpCost(c, slot); if (S.scrap < k.scrap) return `Need ${k.scrap} scrap`;
+  const e = spend(S, k.coins); if (e) return e; S.scrap -= k.scrap;
+  const frac = c.hp / craftMax(c); c.partLv[slot]++; c.hp = Math.round(craftMax(c) * frac);
+  log(S, `${PARTS[slot][c.parts[slot]].name} on ${CRAFT_TYPES[c.type].name} upgraded to Lv ${c.partLv[slot]}`, 'good'); return null;
+}
+export function paintCraft(S, id, col) { const c = withParts(S.fleet.find(f => f.id === id)); c.paint = col; return null; }
+
+// ---------- mothership design (the crew's flying base is a custom-built ship) ----------
+export const MSHIPS = {
+  cruiser: { name: 'Sky Cruiser', desc: '+10% fleet speed', cost: 300 },
+  carrier: { name: 'Carrier', desc: '+1 launch slot', cost: 450 },
+  fortress: { name: 'Fortress', desc: '+50 max hull', cost: 400 },
+};
+export const MS_PAINTS = [0x6a7a90, 0x3a4a5e, 0xd8dce2, 0x8a3a2a, 0x2a5a3a, 0x4a3a6a, 0xc89a4a, 0x1e2228];
+export const MS_TRIMS = [0xffd24a, 0x6ad8ff, 0x9ef06c, 0xff5a4a, 0xffffff, 0xb48cff];
+export function setMship(S, key, val) {
+  if (key === 'hull') { if (S.mship.hull === val) return 'Already this design'; const e = spend(S, MSHIPS[val].cost); if (e) return e; const was = S.mship.hull; S.mship.hull = val; if (was === 'fortress') S.baseHp = Math.min(S.baseHp, baseMax(S)); log(S, `Mothership rebuilt as a ${MSHIPS[val].name}`, 'good'); return null; }
+  S.mship[key] = val; return null;
+}
+
+// ---------- flying base interior ----------
+export const ROOMS = {
+  bridge: { name: 'Command Bridge', upg: 'nav' }, hangarbay: { name: 'Hangar Bay', upg: 'hangar' }, workshop: { name: 'Workshop', upg: 'workshop' },
+  engine: { name: 'Engine Room', upg: 'engines' }, quarters: { name: 'Crew Quarters', upg: 'quarters' }, vault: { name: 'Vault', upg: 'vault' }, armoury: { name: 'Armoury', upg: 'defences' },
+};
+export const DECOR = {
+  plant: { name: 'Potted fern', cost: 40 }, lamp: { name: 'Lantern', cost: 50 }, rug: { name: 'Woven rug', cost: 60 }, crates: { name: 'Supply crates', cost: 40 },
+  arcade: { name: 'Arcade cabinet', cost: 180 }, aquarium: { name: 'Aquarium', cost: 220 }, trophy: { name: 'Trophy case', cost: 200 },
+  banner: { name: 'Crew banner', cost: 90 }, maptable: { name: 'Map table', cost: 150 }, bunk: { name: 'Bunk bed', cost: 110 }, globe: { name: 'Sky globe', cost: 160 },
+};
+export const morale = S => Object.values(S.decor || {}).flat().filter(Boolean).length;
+export function placeDecor(S, room, slot, key) {
+  if (!key) { S.decor[room][slot] = null; return null; }
+  if (S.decor[room][slot] === key) return 'Already placed';
+  const e = spend(S, DECOR[key].cost); if (e) return e; S.decor[room][slot] = key;
+  log(S, `Placed ${DECOR[key].name} in the ${ROOMS[room].name} (+morale)`); return null;
+}
 const crewMul = m => 1 + 0.5 * (m.lvl - 1);
 
 function recruitOffer() {
@@ -76,7 +161,7 @@ export function newState() {
       { id: 'bandit', name: 'ByteBandit', pers: 'Clever & mobile — hides valuables, relocates after raids', diff: 'Medium', region: 'isles', def: 2, crates: 4, maxCrates: 5, value: 160, color: 0x3fe0c0, clues: [], located: false, alert: 0 },
       { id: 'grim', name: 'GrimByte', pers: 'Cautious & defensive — reveals little, fortifies fast', diff: 'Hard', region: 'ash', def: 3, crates: 5, maxCrates: 6, value: 240, color: 0x9a7bff, clues: [], located: false, alert: 0 },
     ],
-    feed: [], shield: 50, scrap: 48,
+    feed: [], shield: 50, scrap: 48, mship: { hull: 'cruiser', paint: 0x6a7a90, trim: 0xffd24a }, decor: Object.fromEntries(Object.keys(ROOMS).map(k => [k, [null, null, null]])),
     contracts: CONTRACTS.map(c => ({ id: c.id, done: false })),
   };
 }
@@ -85,7 +170,7 @@ export const CONTRACTS = [
   { id: 'outpost', name: 'The Lost Outpost', desc: 'A signal is coming from a drifting platform beyond the cloud shelf. Scout the structure and salvage what you can.', region: 'ash', def: 1, crates: 3, coins: 200, color: 0x7aa0c8 },
   { id: 'convoy', name: 'Derelict Convoy', desc: 'A wrecked cargo convoy is snagged on a storm island. Its guard drones still work.', region: 'mist', def: 3, crates: 5, coins: 420, color: 0xc89a5a },
 ];
-export function migrate(S) { if (S.shield == null) S.shield = 50; if (S.scrap == null) S.scrap = 48; if (!S.contracts) S.contracts = CONTRACTS.map(c => ({ id: c.id, done: false })); return S; }
+export function migrate(S) { if (!S.mship) S.mship = { hull: 'cruiser', paint: 0x6a7a90, trim: 0xffd24a }; S.fleet.forEach(withParts); if (!S.decor) S.decor = Object.fromEntries(Object.keys(ROOMS).map(k => [k, [null, null, null]])); if (S.shield == null) S.shield = 50; if (S.scrap == null) S.scrap = 48; if (!S.contracts) S.contracts = CONTRACTS.map(c => ({ id: c.id, done: false })); return S; }
 export const shieldMax = S => 50 + 25 * S.upg.defences;
 export const craftUpScrap = c => 10 * c.lvl;
 export function contractTarget(S, id) { const c = CONTRACTS.find(x => x.id === id), st = S.contracts.find(x => x.id === id); return st && !st.done ? { ...c, contract: true, value: 0, name: c.name } : null; }
@@ -103,8 +188,8 @@ export function log(S, msg, kind = '') { S.feed.unshift({ msg, kind, day: S.day 
 
 // ---------- derived stats ----------
 export const maxOwned = S => 2 + S.upg.hangar;
-export const launchSlots = S => Math.max(1, 1 + S.upg.hangar - (S.baseHp < 40 ? 1 : 0));
-export const baseMax = S => 100 + 25 * S.upg.armour;
+export const launchSlots = S => Math.max(1, 1 + S.upg.hangar + (S.mship && S.mship.hull === 'carrier' ? 1 : 0) - (S.baseHp < 40 ? 1 : 0));
+export const baseMax = S => 100 + 25 * S.upg.armour + (S.mship && S.mship.hull === 'fortress' ? 50 : 0);
 export const crewCap = S => 2 + S.upg.quarters;
 export const hasRole = (S, role) => S.crew.filter(m => m.role === role);
 const engDisc = S => { const e = hasRole(S, 'engineer'); return e.length ? 0.25 * Math.max(...e.map(crewMul)) : 0; };
@@ -122,7 +207,7 @@ export function buyUpgrade(S, k) {
   if (S.upg[k] >= UPG_MAX) return 'Max level';
   const e = spend(S, upgCost(S, k)); if (e) return e;
   S.upg[k]++; if (k === 'armour') S.baseHp += 25; if (k === 'defences') S.shield += 25;
-  log(S, `Flying base upgraded: ${UPGRADES[k].name} → Lv ${S.upg[k]}`, 'good'); return null;
+  log(S, `Mothership upgraded: ${UPGRADES[k].name} → Lv ${S.upg[k]}`, 'good'); return null;
 }
 export function buyCraft(S, type) {
   if (S.fleet.length >= maxOwned(S)) return 'Hangar full — upgrade Hangar';
@@ -143,7 +228,7 @@ export function repairCraft(S, id) {
 }
 export function repairBase(S) {
   const cost = baseRepairCost(S); if (!cost) return 'Base intact';
-  const e = spend(S, cost); if (e) return e; S.baseHp = baseMax(S); log(S, 'Flying base hull repaired'); return null;
+  const e = spend(S, cost); if (e) return e; S.baseHp = baseMax(S); log(S, 'Mothership hull repaired'); return null;
 }
 export function recruit(S, offerId) {
   if (S.crew.length >= crewCap(S)) return 'Quarters full — upgrade Crew Quarters';
@@ -183,16 +268,17 @@ export function raidMods(S, craftIds, approach) {
   const crafts = craftIds.map(id => S.fleet.find(f => f.id === id));
   const crewOn = crafts.flatMap(c => S.crew.filter(m => m.craft === c.id));
   const best = role => { const l = crewOn.filter(m => m.role === role); return l.length ? Math.max(...l.map(crewMul)) : 0; };
-  const types = new Set(crafts.map(c => c.type));
+  const types = new Set(crafts.flatMap(c => [...craftAbilities(c)]));
+  const pm = key => crafts.reduce((a, c) => a * partMulProd(c, key), 1);
   return {
-    speed: Math.min(...crafts.map(craftSpeed)) * (1 + 0.08 * S.upg.engines) * (1 + 0.12 * best('pilot')),
+    speed: Math.min(...crafts.map(craftSpeed)) * (1 + 0.08 * S.upg.engines) * (S.mship && S.mship.hull === 'cruiser' ? 1.1 : 1) * (1 + 0.12 * best('pilot')),
     time: 75 + 10 * S.upg.engines + (best('captain') ? 10 : 0),
-    detect: (approach === 'stealth' ? 0.7 : 1) * (types.has('scout') ? 0.8 : 1) * (1 - 0.15 * best('scout')),
-    alarmGain: (approach === 'stealth' ? 0.65 : approach === 'assault' ? 1.3 : 1) * (types.has('infil') ? 0.5 : 1) * (1 - 0.3 * Math.min(1, best('infiltrator'))),
+    detect: (approach === 'stealth' ? 0.7 : 1) * (types.has('scout') ? 0.8 : 1) * (1 - 0.15 * best('scout')) * pm('detect'),
+    alarmGain: (approach === 'stealth' ? 0.65 : approach === 'assault' ? 1.3 : 1) * (types.has('infil') ? 0.5 : 1) * (1 - 0.3 * Math.min(1, best('infiltrator'))) * pm('alarm'),
     winch: (types.has('infil') ? 2 : 1) * (1 + 0.6 * best('infiltrator')),
     dmg: 1 - 0.06 * S.upg.armour,
     canFire: types.has('assault'), showRange: types.has('scout'), regen: types.has('support') ? 3 : 0,
-    loot: (1 + 0.1 * S.upg.vault) * (1 + 0.15 * best('captain')) * (approach === 'assault' ? 0.9 : 1),
+    loot: (1 + 0.1 * S.upg.vault) * (1 + 0.15 * best('captain')) * (1 + 0.02 * morale(S)) * (approach === 'assault' ? 0.9 : 1),
     distract: approach === 'distraction',
     craftDmg: id => { const ms = S.crew.filter(m => m.craft === id); let d = 1; ms.forEach(m => { if (m.role === 'pilot') d *= 1 - 0.1 * crewMul(m); if (m.role === 'defender') d *= 1 - 0.25 * crewMul(m); }); return d; },
   };
