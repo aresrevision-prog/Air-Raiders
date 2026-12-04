@@ -368,9 +368,11 @@ function endRaid(success, reason, salvage) {
   const out = r.s.contract ? R.resolveContract(S, r.s.id, res) : r.s.wreck ? R.resolveWreck(S, r.s.id, res) : R.resolveRaid(S, r.s.id, res); save();
   plan.crafts = plan.crafts.filter(id => S.fleet.find(f => f.id === id).hp > 0);
   showModal(`<h2 class="${success ? 'ok' : 'bad'}">${success ? 'RAID COMPLETE' : 'RAID FAILED'}</h2><p>${esc(reason)}</p><ul>${out.lines.map(l => `<li>${esc(l)}</li>`).join('')}</ul>
-    <p class="dim">Fleet returned to the mothership. Repair damaged craft in the Hangar and spend loot on upgrades.</p><button class="primary" data-a="home">Return to mothership</button>`);
+    <p class="dim">Fleet returned to the mothership. Repair damaged craft in the Hangar and spend loot on upgrades.</p><button class="primary" data-a="home">Return to mothership</button>`, 'home');
 }
-function showModal(html) { $('#modal').innerHTML = `<div class="card">${html}</div>`; $('#modal').className = ''; }
+function showModal(html, closeAct = 'closeModal') {
+  const m = $('#modal'); m.innerHTML = `<div class="card"><button class="mclose ghost" data-a="${closeAct}" title="Close">✕</button>${html}</div>`; m.className = ''; m.dataset.close = closeAct;
+}
 
 // ---------------- helm (fly the mothership, from the Skyfrontier prototype) ----------------
 let helm = null;
@@ -760,7 +762,7 @@ const ACTIONS = {
   bmItem: x => R.buyBlack(S, x), hire: x => R.hireMerc(S, x),
   netJoin: () => netJoin(), netLeave: () => netLeave(), netSend: () => netSend(),
   rest: () => { R.newDay(S); S.shield = R.shieldMax(S); S.streamers.forEach(x => { if (x.crates < x.maxCrates) x.crates++; x.alert = Math.max(0, x.alert - 1); }); S.fleet.forEach(f => { if (f.hp > 0) f.hp = Math.min(R.craftMax(f), f.hp + 10 + 5 * S.upg.workshop); }); R.log(S, `Day ${S.day}: the crew rested. Rival crews restocked their vaults.`); },
-  closeModal: () => { $('#modal').className = 'hide'; },
+  closeModal: () => { $('#modal').className = 'hide'; $('#modal').innerHTML = ''; },
   abort: () => endRaid(false, 'Raid aborted — fleet retreated'),
   home: () => { $('#modal').className = 'hide'; setMode('walk'); },
 };
@@ -770,6 +772,7 @@ function act(a, x) {
   save(); renderUI();
 }
 document.addEventListener('click', e => {
+  if (e.target.id === 'modal') { act($('#modal').dataset.close || 'closeModal'); return; }
   const el = e.target.closest('[data-a]'); if (!el || el.tagName === 'SELECT' || el.tagName === 'INPUT' || el.disabled) return;
   act(el.dataset.a, el.dataset.x);
 });
@@ -806,7 +809,7 @@ canvas.addEventListener('pointermove', e => {
   if (!lookDrag) { lookDrag = [e.clientX, e.clientY]; return; }
   walker.yaw -= (e.clientX - lookDrag[0]) * 0.006; walker.pitch = THREE.MathUtils.clamp(walker.pitch + (e.clientY - lookDrag[1]) * 0.004, 0.05, 1.2); lookDrag = [e.clientX, e.clientY];
 });
-addEventListener('keydown', e => { if (e.target.tagName === 'INPUT' && e.target.type !== 'range') return; if (e.code === 'Escape') { if (!$('#modal').classList.contains('hide') && mode !== 'raid') $('#modal').className = 'hide'; else if (mode === 'signal') act('leave'); else if (mode === 'helm') act('dock'); else if (mode === 'build') act('tab', 'hangar'); else if (holo) act('closeHolo'); else if (mode === 'walk' || mode === 'interior') showLoad(true); } if (e.code === 'KeyE' && (mode === 'walk' || mode === 'interior')) keys.use = true; if (e.code === 'KeyT' && NET.conn && (mode === 'walk' || mode === 'interior') && !holo) { e.preventDefault(); $('#hudMsg').focus(); return; } if (mode === 'title') return; keys[e.code] = true; if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) e.preventDefault(); });
+addEventListener('keydown', e => { if (e.target.tagName === 'INPUT' && e.target.type !== 'range') return; if (e.code === 'Escape') { if (!$('#modal').classList.contains('hide')) act($('#modal').dataset.close || 'closeModal'); else if (mode === 'signal') act('leave'); else if (mode === 'helm') act('dock'); else if (mode === 'build') act('tab', 'hangar'); else if (holo) act('closeHolo'); else if (mode === 'walk' || mode === 'interior') showLoad(true); } if (e.code === 'KeyE' && (mode === 'walk' || mode === 'interior')) keys.use = true; if (e.code === 'KeyT' && NET.conn && (mode === 'walk' || mode === 'interior') && !holo) { e.preventDefault(); $('#hudMsg').focus(); return; } if (mode === 'title') return; keys[e.code] = true; if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) e.preventDefault(); });
 addEventListener('keyup', e => { keys[e.code] = false; if (e.code === 'KeyE') keys.use = false; });
 addEventListener('blur', () => Object.keys(keys).forEach(k => keys[k] = false));
 
