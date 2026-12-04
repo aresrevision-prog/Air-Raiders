@@ -96,7 +96,7 @@ export function makeWorld(opts = {}) {
     { let x, z; do { x = Math.random() * 600 - 300; z = Math.random() * 600 - 300; } while (!low && Math.hypot(x, z) < 90); c.position.set(x, low ? -55 - Math.random() * 35 : 55 + Math.random() * 60, z); } c.userData.v = 1 + Math.random() * 2; clouds.add(c);
   }
   scene.add(clouds); scene.userData.cloudMat = pm;
-  upd.push((t, dt) => clouds.children.forEach(c => { c.position.x += c.userData.v * dt; if (c.position.x > 300) c.position.x = -300; }));
+  upd.push((t, dt) => clouds.children.forEach(c => { c.position.x += c.userData.v * dt; const F = scene.userData.focus, fx = F ? F.x : 0, fz = F ? F.z : 0; if (c.position.x - fx > 300) c.position.x -= 600; else if (c.position.x - fx < -300) c.position.x += 600; if (c.position.z - fz > 300) c.position.z -= 600; else if (c.position.z - fz < -300) c.position.z += 600; }));
   scene.userData.update = (t, dt) => upd.forEach(f => f(t, dt));
   scene.userData.sunLight = dl; Object.assign(scene.userData, { sky, hemi, stars, moon, baseIntensity: 2.6 });
   return scene;
@@ -105,7 +105,7 @@ export function makeWorld(opts = {}) {
 // ---------- day / night ----------
 const _c1 = new THREE.Color(), _c2 = new THREE.Color(), DAYT = new THREE.Color(0x2a64b0), DAYB = new THREE.Color(0xc4d8e8), NIGHTT = new THREE.Color(0x040814), NIGHTB = new THREE.Color(0x0c1830), DUSK = new THREE.Color(0xf0864a);
 // tod: 0 = midnight, 0.25 = sunrise, 0.5 = noon, 0.75 = sunset. Returns daylight 0..1.
-export function applyTime(scene, tod, camPos) {
+export function applyTime(scene, tod, camPos, focus) {
   const u = scene.userData; if (!u.sky) return 1;
   const ang = (tod - 0.25) * Math.PI * 2, el = Math.sin(ang), dir = new THREE.Vector3(Math.cos(ang) * 0.75, el, 0.45).normalize();
   const day = THREE.MathUtils.smoothstep(el, -0.12, 0.28), dusk = Math.exp(-Math.pow(el / 0.2, 2));
@@ -113,8 +113,9 @@ export function applyTime(scene, tod, camPos) {
   u.sky.material.uniforms.t.value.copy(_c1); u.sky.material.uniforms.b.value.copy(_c2); u.sky.material.uniforms.s.value.copy(el > -0.1 ? dir : dir.clone().negate());
   if (scene.fog) scene.fog.color.copy(_c2);
   const dl = u.sunLight, moonDir = dir.clone().negate();
-  if (el > -0.05) { dl.position.copy(dir).multiplyScalar(80); dl.color.setHSL(0.09 - dusk * 0.04, 0.35 + dusk * 0.5, 0.86 - dusk * 0.12); dl.intensity = u.baseIntensity * (0.25 + 0.75 * day) + dusk * 1.1; }
+  const F = focus || scene.userData.focus; if (el > -0.05) { dl.position.copy(dir).multiplyScalar(80); dl.color.setHSL(0.09 - dusk * 0.04, 0.35 + dusk * 0.5, 0.86 - dusk * 0.12); dl.intensity = u.baseIntensity * (0.25 + 0.75 * day) + dusk * 1.1; }
   else { dl.position.copy(moonDir).multiplyScalar(80); dl.color.set(0x9ab4ff); dl.intensity = 0.85; }
+  if (F) { dl.position.add(F); dl.target.position.copy(F); dl.target.updateMatrixWorld(); }
   u.hemi.intensity = 0.38 + 0.7 * day + dusk * 0.2; u.hemi.color.copy(_c2).lerp(new THREE.Color(0xdcefff), day * 0.6); u.hemi.groundColor.set(day > 0.5 ? 0x4d5a3a : 0x101624);
   u.stars.material.opacity = Math.max(0, 1 - day * 1.6) * 0.95;
   if (u.cloudMat) u.cloudMat.color.copy(_c2).lerp(new THREE.Color(0xffffff), 0.35 + day * 0.65).lerp(DUSK, dusk * 0.25); u.moon.visible = el < 0.15;

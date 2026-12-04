@@ -30,6 +30,14 @@ Voxel browser game: one upgradeable **main flying base**, a **small fleet** of s
 8. Guard drones (defence Lv 3+) that patrol, chase and shoot (Rhino can shoot them down); streamers walk a yard routine and run inside on alarm; environment-map reflections; How-to-play card (? button, Esc closes).
 9. Objective tracker (NEXT bar), event feed, radar minimap, damage flash/shake, synth sound effects (toggle), adaptive resolution for Chromebooks, local save.
 
+## v0.14: real travel + walking on islands
+- The sky world is real: all 6 region islands (positions = Map coords × 5.5), wreck islands, Sky Market and Black Market sit in the base scene at fixed world positions with floating name tags (`buildWorld()`, `worldIsl`). Ship position persists in `S.pos {x,z,yaw}`.
+- Travel: Map table → Travel list → **Set course** (autopilot, `S.course`, `updTravel`), so you can walk the deck while cruising; or fly the Helm (faster now, SHIFT boost, SPACE/C up/down, R dock keeps your position). HUD shows the autopilot target and distance.
+- Raids need range: target island must be within 170u (Launch console shows range + a Set course button). Flying within ~80u of a rival's island spots their outpost automatically.
+- Ground mode: **Boarding ramp** station (deck stern) → step onto the nearest island within 120u (`mode = 'ground'`, height-following terrain, radial edge bounds, landmark/outpost collision). Salvage crates (once per island per day) give scrap + a good. Blue **Board ship** beacon returns you.
+- Walk animation fixed: speed matched to stride (3.1 walk / 6.6 run), clip timeScales, smooth turning, movement in ship-local space, camera collides with stations.
+- Sun shadows and clouds follow the ship (`scene.userData.focus`). Multiplayer ships now use absolute world positions.
+
 ## v0.13: day/night + always-online world
 - Shared day/night cycle from real clock time (10-minute days; same for every player): sky gradient, sun/moon light, stars, moon sprite, cloud tint, fog and reflections all follow `applyTime(scene, tod)`. Header clock. Night raids: turret range −25%, searchlight alarm +35%.
 - Always-online public world (Supabase Realtime channel `air-raiders:world`): auto-joins when you board, auto-reconnects every 6s on drop. Other players' motherships (full custom config) float around yours in the shared sky with name tags and move when they fly at the helm; world chat; online count. Private crew codes still share a deck.

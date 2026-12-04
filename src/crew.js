@@ -58,8 +58,8 @@ export function makeCrew(suit = 0xff6a2a, seed = 1) {
   at(rbox(0.07, 0.07, 0.012, 0.01), M({ color: sc.clone().multiplyScalar(0.6), roughness: 0.7 }), sp.x - 0.09, sp.y + 0.09, fz + 0.03, 'Spine2', 0.08);
   for (const sd of [-1, 1]) at(rbox(0.06, 0.03, 0.24, 0.01), DARK, sp.x + sd * 0.1, sp.y + 0.16, sp.z + 0.01, 'Spine2', 0, 0, sd * 0.25);
   // compact jetpack
-  const pk = at(rbox(0.24, 0.3, 0.12, 0.03, 4), GEAR, sp.x, sp.y - 0.02, bz - 0.09, 'Spine2');
-  for (const sd of [-1, 1]) { at(new THREE.CylinderGeometry(0.035, 0.045, 0.2, 10), DARK, sp.x + sd * 0.08, sp.y - 0.15, bz - 0.12, 'Spine2'); at(new THREE.CylinderGeometry(0.03, 0.03, 0.02, 10), GLOWM, sp.x + sd * 0.08, sp.y - 0.26, bz - 0.12, 'Spine2'); }
+  const pk = at(rbox(0.24, 0.3, 0.1, 0.03, 4), GEAR, sp.x, sp.y - 0.02, bz - 0.06, 'Spine2');
+  for (const sd of [-1, 1]) { at(new THREE.CylinderGeometry(0.035, 0.045, 0.2, 10), DARK, sp.x + sd * 0.08, sp.y - 0.15, bz - 0.08, 'Spine2'); at(new THREE.CylinderGeometry(0.03, 0.03, 0.02, 10), GLOWM, sp.x + sd * 0.08, sp.y - 0.26, bz - 0.08, 'Spine2'); }
   // belt, holster
   const hp = bp('Hips'), belt = new THREE.TorusGeometry(0.155, 0.018, 6, 22); belt.rotateX(Math.PI / 2); belt.scale(1, 1, 0.85);
   at(belt, DARK, hp.x, hp.y + 0.07, hp.z, 'Hips'); at(rbox(0.06, 0.035, 0.015, 0.005), GLOWM, hp.x, hp.y + 0.07, hp.z + 0.135, 'Hips'); at(rbox(0.07, 0.1, 0.05, 0.014), DARK, hp.x - 0.16, hp.y, hp.z, 'Hips');
@@ -79,7 +79,8 @@ export function makeCrew(suit = 0xff6a2a, seed = 1) {
   const hd = bp('Head'); at(rbox(0.03, 0.06, 0.05, 0.01), DARK, hd.x + 0.085, hd.y + 0.06, hd.z, 'Head'); at(rbox(0.06, 0.008, 0.008, 0.003), GLOWM, hd.x + 0.07, hd.y + 0.03, hd.z + 0.06, 'Head');
   const mixer = new THREE.AnimationMixer(m), acts = {}; for (const k of ['Idle', 'Walk', 'Run']) if (CLIPS[k]) acts[k] = mixer.clipAction(CLIPS[k]);
   let cur = 'Idle'; acts.Idle && acts.Idle.play();
-  const play = n => { if (n === cur || !acts[n]) return; acts[n].reset().play(); acts[n].crossFadeFrom(acts[cur], 0.2, false); cur = n; };
+  if (acts.Walk) acts.Walk.timeScale = 1.25; if (acts.Run) acts.Run.timeScale = 1.0;
+  const play = n => { if (n === cur || !acts[n]) return; acts[n].reset().play(); acts[n].crossFadeFrom(acts[cur], 0.25, true); cur = n; };
   root.scale.setScalar(1.9); root.userData = { crew: true, mixer, play, anim: (t, dt = 1 / 60, run = false) => { play(t ? (run ? 'Run' : 'Walk') : 'Idle'); mixer.update(dt); } };
   return root;
 }

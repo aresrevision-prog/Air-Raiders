@@ -38,7 +38,7 @@ $('#app').innerHTML = `
   <div id="feed"></div>
   <div id="streamUI" class="hide"></div>
   <div id="raidUI" class="hide"></div>
-  <div id="toast"></div>
+  <div id="toast"></div><div id="fade"></div><div id="travel" class="hide"></div>
   <div id="modal" class="hide"></div>
   <div id="hud"><div id="obj"></div><div id="prompt"></div><div id="hudchat"><div id="hudlog"></div><input id="hudMsg" maxlength="140" placeholder="T to chat · Enter to send"></div><div class="touch" id="walkTouch"><div id="wjoy" class="joy"><div id="wknob" class="knob"></div></div><div class="tbtns"><button id="bJump">JUMP</button><button id="bUse">USE</button></div></div></div>
   <div id="load"><div class="ltitle"><div class="mark big">A</div><h1>AIR RAIDERS</h1><p>SIGNAL HUNTERS · SEASON 01</p>
@@ -72,14 +72,12 @@ function sfx(kind) {
 function toast(msg, bad) { const t = $('#toast'); t.textContent = msg; t.className = 'show' + (bad ? ' bad' : ''); clearTimeout(toast.h); toast.h = setTimeout(() => t.className = '', 2200); }
 
 // ---------------- base scene ----------------
-const base = { scene: withEnv(V.makeWorld({ seaY: -45, fogNear: 90, fogFar: 460, shadow: 24 })), cam: new THREE.PerspectiveCamera(48, 1, 0.5, 1200) };
+const base = { scene: withEnv(V.makeWorld({ seaY: -45, fogNear: 140, fogFar: 820, shadow: 24 })), cam: new THREE.PerspectiveCamera(48, 1, 0.5, 2400) };
+base.scene.userData.focus = new THREE.Vector3();
 base.cam.position.set(30, 17, 30);
 const controls = new OrbitControls(base.cam, canvas);
 Object.assign(controls, { enableDamping: true, autoRotate: true, autoRotateSpeed: 0.45, minDistance: 18, maxDistance: 70, maxPolarAngle: Math.PI * 0.62, enablePan: false });
 controls.target.set(0, 2, 0);
-[[-110, 6, -140, 'mist'], [140, -10, -100, 'glim'], [-90, -18, 170, 'frost'], [190, 12, 90, 'red']].forEach(([x, y, z, p], i) => { const isl = V.island(16 + i * 5, V.PALETTES[p], i + 3, true); isl.position.set(x, y, z); base.scene.add(isl); });
-const decoUpd = []; { const wi = V.island(18, V.PALETTES.ash, 31, true, 0.4); wi.position.set(-60, -30, -95); base.scene.add(wi); const wk = V.crashedShip(1); wk.position.set(-60, -27, -95); base.scene.add(wk); decoUpd.push(t => wk.userData.update(t)); }
-{ const mk = V.marketIsland(false); mk.position.set(75, -4, -55); base.scene.add(mk); const bm = V.marketIsland(true); bm.position.set(-85, -22, 70); base.scene.add(bm); }
 const icam = new THREE.PerspectiveCamera(50, 1, 0.1, 200); icam.position.set(0, 7, 15);
 const icontrols = new OrbitControls(icam, canvas);
 Object.assign(icontrols, { enableDamping: true, minDistance: 7, maxDistance: 20, maxPolarAngle: Math.PI * 0.47, minAzimuthAngle: -1.1, maxAzimuthAngle: 1.1, enablePan: false, enabled: false });
@@ -94,12 +92,13 @@ function rebuildInner(force) {
   if (inner) inner.traverse(o => o.isInstancedMesh && o.dispose());
   inner = make(); inner.environment = ENV; inner.environmentIntensity = 0.3; if (mode === 'interior') placeWalker('room');
 }
+const decoUpd = [];
 let baseGroup = null, baseSig = '';
 function rebuildBase(force) {
   const sig = JSON.stringify([S.upg, S.mship, S.defs, S.fleet.map(f => [f.parts, f.partLv, f.paint, f.hp > 0])]);
   if (sig === baseSig && !force) return; baseSig = sig; if (typeof WORLD !== 'undefined' && WORLD) setTimeout(sendShip, 50);
   if (baseGroup) { base.scene.remove(baseGroup); baseGroup.traverse(o => o.isInstancedMesh && o.dispose()); }
-  baseGroup = V.flyingBase(S, CT); base.scene.add(baseGroup); base.scene.userData.tagged = null; if (mode === 'walk') placeWalker('deck');
+  baseGroup = V.flyingBase(S, CT); baseGroup.position.set(S.pos.x, 0, S.pos.z); baseGroup.rotation.y = S.pos.yaw; base.scene.add(baseGroup); base.scene.userData.tagged = null; if (mode === 'walk') placeWalker('deck');
 }
 rebuildBase(true);
 
@@ -376,25 +375,25 @@ function showModal(html, closeAct = 'closeModal') {
 
 // ---------------- helm (fly the mothership, from the Skyfrontier prototype) ----------------
 let helm = null;
-function startHelm() { helm = { vel: new THREE.Vector3(), yaw: 0 }; baseGroup.userData.bob = false; setMode('helm'); toast('At the helm: W/S thrust · A/D turn · SPACE/SHIFT up/down · R dock'); $('#raidUI').className = ''; $('#raidUI').innerHTML = `<div class="rtop"><b>HELM · MOTHERSHIP</b><span id="hstat"></span><button data-a="dock" class="ghost">Dock</button></div><div class="touch"><div id="joy"><div id="knob"></div></div><div class="tbtns"><button id="bUp">UP</button><button id="bDn">DOWN</button><button id="bDock">DOCK</button></div></div>`; bindTouch(); }
-function stopHelm() { helm = null; baseGroup.position.set(0, 0, 0); baseGroup.rotation.set(0, 0, 0); walker.pos.set(-6.8, 1, -0.1); setMode('walk'); }
+function startHelm() { S.course = null; helm = { vel: new THREE.Vector3(), yaw: baseGroup.rotation.y }; baseGroup.userData.bob = false; setMode('helm'); toast('At the helm: W/S thrust · A/D turn · SHIFT boost · SPACE/C up/down · R dock'); $('#raidUI').className = ''; $('#raidUI').innerHTML = `<div class="rtop"><b>HELM · MOTHERSHIP</b><span id="hstat"></span><button data-a="dock" class="ghost">Dock</button></div><div class="touch"><div id="joy"><div id="knob"></div></div><div class="tbtns"><button id="bUp">UP</button><button id="bDn">DOWN</button><button id="bDock">DOCK</button></div></div>`; bindTouch(); }
+function stopHelm() { helm = null; S.pos = { x: baseGroup.position.x, z: baseGroup.position.z, yaw: baseGroup.rotation.y }; baseGroup.position.y = 0; baseGroup.rotation.set(0, S.pos.yaw, 0); save(); walker.pos.set(-6.8, 1, -0.1); setMode('walk'); }
 function updHelm(dt) {
-  const ep = 1 + 0.08 * S.upg.engines, max = 14 * ep;
+  const ep = 1 + 0.08 * S.upg.engines, max = 26 * ep * (keys.ShiftLeft || keys.ShiftRight ? 2 : 1);
   let ix = (keys.KeyD || keys.ArrowRight ? 1 : 0) - (keys.KeyA || keys.ArrowLeft ? 1 : 0) + joy.x, iz = (keys.KeyS || keys.ArrowDown ? 1 : 0) - (keys.KeyW || keys.ArrowUp ? 1 : 0) + joy.y;
-  const up = (keys.Space || keys.up ? 1 : 0) - (keys.ShiftLeft || keys.ShiftRight || keys.down ? 1 : 0);
+  const up = (keys.Space || keys.up ? 1 : 0) - (keys.KeyC || keys.down ? 1 : 0);
   if (keys.KeyR || keys.dock) { keys.KeyR = keys.dock = false; stopHelm(); return; }
   helm.yaw -= ix * dt * 0.9; const fwd = new THREE.Vector3(-Math.cos(helm.yaw), 0, Math.sin(helm.yaw)); // bow direction
   helm.vel.lerp(fwd.clone().multiplyScalar(-iz * max).setY(up * 6), dt * 1.5);
   const g = baseGroup; g.position.addScaledVector(helm.vel, dt); g.position.y = THREE.MathUtils.clamp(g.position.y, -25, 40); g.rotation.y = helm.yaw; g.rotation.z = THREE.MathUtils.lerp(g.rotation.z, ix * 0.06, dt * 2);
   const behind = fwd.clone().multiplyScalar(-46).add(g.position).setY(g.position.y + 18);
   base.cam.position.lerp(behind, dt * 2.5); base.cam.lookAt(g.position.x, g.position.y + 2, g.position.z);
-  const hs = $('#hstat'); if (hs) hs.textContent = `ENGINE ${ep.toFixed(2)}× · SPEED ${helm.vel.length().toFixed(0)} u/s · ALT ${String(Math.round(80 + g.position.y)).padStart(3, '0')}`;
+  const hs = $('#hstat'); if (hs) hs.textContent = `ENGINE ${ep.toFixed(2)}× · SPEED ${helm.vel.length().toFixed(0)} u/s · ALT ${String(Math.round(80 + g.position.y)).padStart(3, '0')}` + (() => { const n = nearestIsland(); return n ? ` · ${n.w.name} ${Math.round(n.d)}u` : ''; })();
 }
 
 // ---------------- walking on the ship ----------------
-const STN_NAME = { market: 'Sky Market', black: 'Black Market', hire: 'Hire hall', net: 'Crew link', helm: 'Helm', base: 'Upgrade terminal', hangar: 'Hangar terminal', signals: 'Radio console', map: 'Map table', crew: 'Crew board', raid: 'Launch console', hatch: 'Hatch below deck', exit: 'Ladder to deck', inside: 'Room terminal' };
+const STN_NAME = { ramp: 'Boarding ramp', board: 'Board ship', salvage: 'Salvage crate', market: 'Sky Market', black: 'Black Market', hire: 'Hire hall', net: 'Crew link', helm: 'Helm', base: 'Upgrade terminal', hangar: 'Hangar terminal', signals: 'Radio console', map: 'Map table', crew: 'Crew board', raid: 'Launch console', hatch: 'Hatch below deck', exit: 'Ladder to deck', inside: 'Room terminal' };
 const DECK_STATIONS = [['signals', -11.6, -1.4], ['map', -9.2, -1.4], ['helm', -6.8, -1.4], ['crew', -10.8, 2.3], ['hire', -8.4, 2.3], ['net', -6.0, 2.3],
-  ['hatch', -3.6, -1.6], ['hangar', 0.2, -1.6], ['raid', 3.4, -1.6], ['base', 6.6, -1.6], ['market', 12.0, 0.2], ['black', 12.0, 3.2]];
+  ['hatch', -3.6, -1.6], ['hangar', 0.2, -1.6], ['raid', 3.4, -1.6], ['base', 6.6, -1.6], ['market', 12.0, 0.2], ['black', 12.0, 3.2], ['ramp', -1.6, 7.5]];
 const ZONES = [['COMMAND', -9.2, 0.45, 6.5], ['CREW', -8.4, 3.75, 4], ['OPERATIONS', 1.5, -2.85, 7], ['FLIGHT LINE', 4.2, 3.95, 6], ['TRADE', 12.0, 1.7, 2.3]];
 function deckText(text, w) {
   const c = document.createElement('canvas'); c.width = 512; c.height = 96; const g = c.getContext('2d'); g.font = '700 64px Rajdhani, Inter, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = 'rgba(74,216,255,.75)'; g.fillText(text, 256, 52);
@@ -418,6 +417,8 @@ const walker = { av: V.blockPerson(0xff6a2a), pos: new THREE.Vector3(-3.6, 1, 0.
 let lookDrag = null; const camRay = new THREE.Raycaster(); const _lv = new THREE.Vector3();
 function setWalkerAvatar() { const old = walker.av, par = old.parent, rot = old.rotation.y; walker.av = makeAvatar(S.suit, seedOf(NET.me.id)); walker.av.rotation.y = rot; if (par) { par.remove(old); par.add(walker.av); walker.av.position.copy(walker.pos); } }
 function placeWalker(where) {
+  if (where === 'ground') return placeGround();
+  walker.ground = null; walker.csolids = [];
   const inRoom = where === 'room';
   walker.parent = inRoom ? inner : baseGroup; walker.floor = inRoom ? 0 : 1;
   walker.parent.add(walker.av);
@@ -434,33 +435,38 @@ function updWalk(dt) {
   if (!busy) { ix = (keys.KeyD || keys.ArrowRight ? 1 : 0) - (keys.KeyA || keys.ArrowLeft ? 1 : 0) + joy.x; iz = (keys.KeyS || keys.ArrowDown ? 1 : 0) - (keys.KeyW || keys.ArrowUp ? 1 : 0) + joy.y; }
   const len = Math.hypot(ix, iz); if (len > 1) { ix /= len; iz /= len; }
   const fx = -Math.sin(w.yaw), fz = -Math.cos(w.yaw), rx = Math.cos(w.yaw), rz = -Math.sin(w.yaw);
-  const sp = (keys.ShiftLeft || keys.ShiftRight ? 8.5 : 5) * dt, mx = (rx * ix - fx * iz) * sp, mz = (rz * ix - fz * iz) * sp;
+  const sp = (keys.ShiftLeft || keys.ShiftRight ? 6.6 : 3.1) * dt; let mx = (rx * ix - fx * iz) * sp, mz = (rz * ix - fz * iz) * sp;
+  { const py = w.parent.rotation ? w.parent.rotation.y : 0, c = Math.cos(py), s2 = Math.sin(py), lx = mx * c - mz * s2, lz = mx * s2 + mz * c; mx = lx; mz = lz; }
   w.pos.x += mx; w.pos.z += mz;
-  const [x0, x1, z0, z1] = w.bounds; w.pos.x = THREE.MathUtils.clamp(w.pos.x, x0, x1); w.pos.z = THREE.MathUtils.clamp(w.pos.z, z0, z1);
+  if (w.ground) { const rr = Math.hypot(w.pos.x, w.pos.z), mxr = w.ground.R * 0.94; if (rr > mxr) { w.pos.x *= mxr / rr; w.pos.z *= mxr / rr; } w.csolids.forEach(([sx, sz, sr]) => { const dx = w.pos.x - sx, dz = w.pos.z - sz, d = Math.hypot(dx, dz); if (d < sr) { w.pos.x = sx + dx / (d || 1) * sr; w.pos.z = sz + dz / (d || 1) * sr; } }); w.floor = w.ground.H(w.pos.x, w.pos.z); } else { const [x0, x1, z0, z1] = w.bounds; w.pos.x = THREE.MathUtils.clamp(w.pos.x, x0, x1); w.pos.z = THREE.MathUtils.clamp(w.pos.z, z0, z1); }
   w.solids.forEach(([sx, sz, hw, hd]) => { const r = 0.45, dx = w.pos.x - sx, dz = w.pos.z - sz, ox = hw + r - Math.abs(dx), oz = hd + r - Math.abs(dz); if (ox > 0 && oz > 0) { if (ox < oz) w.pos.x += Math.sign(dx || 1) * ox; else w.pos.z += Math.sign(dz || 1) * oz; } });
   w.stations.forEach(st => { const [sx, sz] = [st.position.x, st.position.z], dx = w.pos.x - sx, dz = w.pos.z - sz, d = Math.hypot(dx, dz); if (d < 0.95) { w.pos.x = sx + dx / (d || 1) * 0.95; w.pos.z = sz + dz / (d || 1) * 0.95; } });
   const jump = !busy && (keys.Space || keys.jump);
   if (jump && w.pos.y <= w.floor + 0.001) w.vy = 6.5;
   w.vy -= 18 * dt; w.pos.y = Math.max(w.floor, w.pos.y + w.vy * dt); if (w.pos.y === w.floor) w.vy = 0;
   w.av.position.copy(w.pos); w.moving = len > 0.05;
-  const run = !!(keys.ShiftLeft || keys.ShiftRight); if (len > 0.05) { w.av.rotation.y = Math.atan2(mx, mz); w.av.userData.anim(T * (run ? 2 : 1.4), dt, run); } else w.av.userData.anim(0, dt);
+  const run = !!(keys.ShiftLeft || keys.ShiftRight); if (len > 0.05) { const want = Math.atan2(mx, mz), dA = ((want - w.av.rotation.y + Math.PI * 3) % (Math.PI * 2)) - Math.PI; w.av.rotation.y += dA * Math.min(1, dt * 12); w.av.userData.anim(T * (run ? 2 : 1.4), dt, run); } else w.av.userData.anim(0, dt);
   // nearest station
   let near = null, nd = 2.3; w.stations.forEach(st => { const d = Math.hypot(st.position.x - w.pos.x, st.position.z - w.pos.z); st.userData.ring.material.opacity = 0.35; const lp = st.userData.label.getWorldPosition(_lv), lo = THREE.MathUtils.clamp(1.7 - d / 6, 0, 1) * THREE.MathUtils.clamp((cam.position.distanceTo(lp) - 2.5) / 3, 0, 1); st.userData.label.material.opacity = lo; st.userData.label.visible = lo > 0.03; if (d < nd) { nd = d; near = st; } });
   w.near = near; if (near) near.userData.ring.material.opacity = 0.6 + Math.sin(T * 6) * 0.3;
   $('#prompt').innerHTML = near && !busy ? `<b>E</b> ${STN_NAME[near.userData.key]}` : '';
-  const use = !!keys.use; if (use && !w.useWas && near && !busy) interact(near.userData.key); w.useWas = use;
+  const use = !!keys.use; if (use && !w.useWas && near && !busy) interact(near.userData.key, near); w.useWas = use;
   // third-person camera
   const wp = w.parent.localToWorld(w.pos.clone().add(new THREE.Vector3(0, 1.7, 0))), dist = mode === 'interior' ? 6 : 8.5;
   const target = new THREE.Vector3(wp.x + Math.sin(w.yaw) * Math.cos(w.pitch) * dist, wp.y + Math.sin(w.pitch) * dist, wp.z + Math.cos(w.yaw) * Math.cos(w.pitch) * dist);
   if (mode === 'interior') { target.x = THREE.MathUtils.clamp(target.x, -7.4, 7.4); target.z = Math.min(target.z, 14); target.y = Math.min(target.y, 7.4); }
   { // keep the camera out of walls, crafts and modules
     const dir = target.clone().sub(wp), dl = dir.length(); camRay.set(wp, dir.normalize()); camRay.far = dl; camRay.camera = cam;
-    const hit = camRay.intersectObject(w.parent, true).find(h => { if (h.object.isSprite || !h.object.visible || h.object.userData.deco || (h.object.material && h.object.material.transparent)) return false; for (let o = h.object; o; o = o.parent) if (o.userData.crew || o === w.av || o.userData.key) return false; return true; });
+    const hit = camRay.intersectObject(w.parent, true).find(h => { if (h.object.isSprite || !h.object.visible || h.object.userData.deco || (h.object.material && h.object.material.transparent)) return false; for (let o = h.object; o; o = o.parent) if (o.userData.crew || o === w.av) return false; return true; });
     if (hit) { const dd = Math.max(1.6, hit.distance - 0.4); target.copy(wp).addScaledVector(dir, dd); if (dd < 4) target.y += (4 - dd) * 0.9; }
   }
   cam.position.lerp(target, Math.min(1, dt * 10)); cam.lookAt(wp);
 }
-function interact(k) {
+function interact(k, st) {
+  if (k === 'ramp') return disembark();
+  if (k === 'board') { sfx('click'); walker.pos.set(-1.6, 1, 6.2); toast('Back aboard the mothership'); return setMode('walk'); }
+  if (k === 'salvage') { S.salvaged[st.userData.gid] = S.day; const sc = 3 + Math.floor(Math.random() * 5), gd = ['alloy', 'fuel', 'tech', 'rations'][Math.floor(Math.random() * 4)]; S.scrap += sc; S.inv[gd] = (S.inv[gd] || 0) + 1; save();
+    st.parent.remove(st); walker.stations = walker.stations.filter(x => x !== st); toast(`Salvaged +${sc} scrap and 1× ${(R.GOODS[gd] || { name: gd }).name}`); sfx('coin'); renderUI(); return; }
   sfx('click');
   if (k === 'helm') return startHelm();
   if (k === 'hatch') { room = 'bridge'; walker.pos.set(0, 0, 4.6); walker.yaw = 0; return setMode('interior'); }
@@ -469,6 +475,79 @@ function interact(k) {
 }
 function openHolo(k) { if (k === 'net') loadBoard(); tab = k; holo = true; $('#panel').classList.remove('hide'); $('#holotitle').textContent = STN_NAME[k] || (k === 'build' ? 'Shipyard' : ''); $('#tab').scrollTop = 0; renderUI(); }
 function closeHolo() { holo = false; $('#panel').classList.add('hide'); }
+
+// ---------------- the sky world: real islands you travel to ----------------
+const worldIsl = {}; let worldSig = '';
+const regionPos = r => new THREE.Vector3((r.x - 170) * 5.5, -8, (r.y - 125) * 5.5);
+const toMap = v => [v.x / 5.5 + 170, v.z / 5.5 + 125];
+function addIsland(id, name, kind, g, pos, Rr, H, csolids) {
+  g.position.copy(pos); const tag = label(name); tag.scale.set(Rr * 0.7 + 16, (Rr * 0.7 + 16) * 0.19, 1); tag.position.y = 18 + Rr * 0.3; tag.material.depthTest = false; tag.material.fog = false; tag.renderOrder = 5; g.add(tag);
+  base.scene.add(g); worldIsl[id] = { id, name, kind, g, pos, R: Rr, H, csolids, tag };
+}
+function buildWorld() {
+  const sig = JSON.stringify([S.streamers.map(s => [s.region, s.def, s.color]), S.wrecks.map(w => [w.id, w.region])]); if (sig === worldSig) return; worldSig = sig;
+  const keepGround = mode === 'ground' && walker.ground ? walker.ground.id : null; if (keepGround) { walker.pos.set(-1.6, 1, 6.2); setMode('walk'); }
+  Object.values(worldIsl).forEach(w => base.scene.remove(w.g)); Object.keys(worldIsl).forEach(k => delete worldIsl[k]); decoUpd.length = 0;
+  R.REGIONS.forEach((r, i) => {
+    const g = V.island(60, V.PALETTES[r.id], 40 + i, true, 0.45), H = g.userData.heightAt, cs = [];
+    r.marks.forEach((k, j) => { const a = j / 3 * Math.PI * 2 + 0.9, x = Math.cos(a) * 38, z = Math.sin(a) * 38, Lm = V.landmark(k); Lm.position.set(x, H(x, z), z); Lm.rotation.y = -a - Math.PI / 2; g.add(Lm); cs.push([x, z, 6]); });
+    S.streamers.filter(s => s.region === r.id).forEach((s, j) => { const h = V.streamerHouse(s.color, s.def), x = j * 16 - 8 * (j > 0), z = j * 10; h.position.set(x, H(x, z), z); g.add(h); cs.push([x, z, 8]); });
+    addIsland(r.id, r.name, 'region', g, regionPos(r), 60, H, cs);
+  });
+  S.wrecks.forEach((w, i) => {
+    const g = V.island(26, V.PALETTES.ash, 70 + i, true, 0.4), H = g.userData.heightAt, wk = V.crashedShip(0.9); wk.position.set(0, H(0, 0) + 1.2, 0); g.add(wk); decoUpd.push(t => wk.userData.update(t));
+    addIsland('w:' + w.id, w.name, 'wreck', g, regionPos(R.region(w.region)).add(new THREE.Vector3(115, 10, -70 + i * 45)), 26, H, [[0, 0, 9]]);
+  });
+  const mk = V.marketIsland(false); addIsland('market', 'Sky Market', 'market', mk, new THREE.Vector3(240, -6, 80), 15, mk.children[0].userData.heightAt, [[0, 0, 2.5]]);
+  const bm = V.marketIsland(true); addIsland('black', 'Black Market', 'market', bm, new THREE.Vector3(-300, -24, 130), 15, bm.children[0].userData.heightAt, [[0, 0, 2.5]]);
+  base.scene.userData.tagged = null;
+}
+function nearestIsland() { if (!baseGroup) return null; let best = null; const p = baseGroup.position; Object.values(worldIsl).forEach(w => { const d = Math.hypot(w.pos.x - p.x, w.pos.z - p.z) - w.R; if (!best || d < best.d) best = { w, d }; }); if (best) best.d = Math.max(0, best.d); return best; }
+const targetIsland = s => !s ? null : s.wreck ? worldIsl['w:' + s.id] : worldIsl[s.region] || null;
+const distTo = w => w && baseGroup ? Math.max(0, Math.hypot(w.pos.x - baseGroup.position.x, w.pos.z - baseGroup.position.z) - w.R) : 1e9;
+function setCourse(id) { const w = worldIsl[id]; if (!w) return 'Unknown destination'; S.course = { id }; save(); closeHolo && closeHolo(); toast(`Course set: ${w.name} (${Math.round(distTo(w))}u). Autopilot engaged — walk the deck while you cruise.`); sfx('click'); return null; }
+let spotT = 0;
+function updTravel(dt) {
+  const g = baseGroup;
+  if (S.course && mode !== 'helm' && mode !== 'raid') {
+    const w = worldIsl[S.course.id]; if (!w) { S.course = null; return; }
+    const dx = w.pos.x - g.position.x, dz = w.pos.z - g.position.z, d = Math.hypot(dx, dz), stop = w.R + 45;
+    if (d <= stop) { S.course = null; S.pos = { x: g.position.x, z: g.position.z, yaw: g.rotation.y }; save(); toast(`Arrived at ${w.name}. Take the Boarding ramp (stern) to go ashore.`); sfx('coin'); renderUI(); }
+    else {
+      const want = Math.atan2(dz, -dx), dA = ((want - g.rotation.y) % (Math.PI * 2) + Math.PI * 3) % (Math.PI * 2) - Math.PI; g.rotation.y += dA * Math.min(1, dt * 0.6);
+      const sp = Math.min(36 * (1 + 0.08 * S.upg.engines), (d - stop) * 0.5 + 6) * (Math.abs(dA) > 0.9 ? 0.35 : 1);
+      g.position.x += -Math.cos(g.rotation.y) * sp * dt; g.position.z += Math.sin(g.rotation.y) * sp * dt; S.pos = { x: g.position.x, z: g.position.z, yaw: g.rotation.y };
+      updTravel.sv = (updTravel.sv || 0) + dt; if (updTravel.sv > 5) { updTravel.sv = 0; save(); }
+    }
+  }
+  spotT -= dt; if (spotT <= 0) { spotT = 1; const p = mode === 'ground' && walker.ground ? walker.ground.pos : g.position;
+    S.streamers.forEach(s => { if (s.located) return; const w = worldIsl[s.region]; if (w && Math.hypot(w.pos.x - p.x, w.pos.z - p.z) < w.R + 80) { s.located = true; R.log(S, `Spotted ${s.name}'s outpost on ${w.name}!`, 'good'); toast(`👁 Spotted ${s.name}'s outpost on ${w.name}!`); sfx('clue'); save(); renderUI(); } });
+    const tr = $('#travel'); if (tr) { const w = S.course && worldIsl[S.course.id]; tr.classList.toggle('hide', !w || mode === 'raid'); if (w) tr.textContent = `AUTOPILOT → ${w.name.toUpperCase()} · ${Math.round(distTo(w))}u`; }
+  }
+  Object.values(worldIsl).forEach(w => { const d = Math.hypot(w.pos.x - g.position.x, w.pos.z - g.position.z); w.tag.material.opacity = THREE.MathUtils.clamp((d - w.R - 25) / 60, 0, 1); });
+}
+function disembark() {
+  if (S.course) return toast('Autopilot is still flying — wait until you arrive, or cancel at the Map table', true);
+  const n = nearestIsland(); if (!n || n.d > 120) return toast(n ? `No land below. Nearest: ${n.w.name} (${Math.round(n.d)}u) — set a course at the Map table` : 'No land nearby', true);
+  const w = n.w, dir = new THREE.Vector3(baseGroup.position.x - w.pos.x, 0, baseGroup.position.z - w.pos.z).normalize(), lp = dir.clone().multiplyScalar(w.R * 0.82);
+  walker.ground = w; walker.landing = lp; walker.pos.set(lp.x, w.H(lp.x, lp.z), lp.z); walker.yaw = Math.atan2(dir.x, dir.z); walker.pitch = 0.25; walker.vy = 0;
+  const f = $('#fade'); if (f) { f.className = 'on'; requestAnimationFrame(() => requestAnimationFrame(() => f.className = '')); }
+  sfx('click'); setMode('ground'); toast(`Ashore on ${w.name}. Grab salvage, then walk back to the blue Board-ship beacon.`);
+}
+function placeGround() {
+  const w = walker.ground; walker.parent = w.g; w.g.add(walker.av); walker.csolids = w.csolids; walker.solids = []; walker.bounds = [-1e4, 1e4, -1e4, 1e4]; walker.floor = w.H(walker.pos.x, walker.pos.z);
+  walker.stations.forEach(st => st.parent && st.parent.remove(st)); walker.decor.forEach(d => d.parent && d.parent.remove(d)); walker.decor = [];
+  const b = stationMesh('board'); b.position.set(walker.landing.x, w.H(walker.landing.x, walker.landing.z), walker.landing.z); w.g.add(b); walker.stations = [b];
+  const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.6, 1.0, 60, 12, 1, true), new THREE.MeshBasicMaterial({ color: 0x4ad8ff, transparent: true, opacity: 0.22, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide })); beam.position.y = 30; b.add(beam); walker.decor.push(b);
+  const n = w.kind === 'market' ? 0 : w.kind === 'wreck' ? 4 : 5;
+  for (let i = 0; i < n; i++) {
+    const gid = w.id + ':' + i; if (S.salvaged[gid] === S.day) continue;
+    const a = i * 1.9 + 0.4, r = w.R * (0.3 + (i % 3) * 0.17), x = Math.cos(a) * r, z = Math.sin(a) * r, c = new THREE.Group();
+    V.box(c, 1.2, 0.9, 0.9, 0, 0.45, 0, 0x5a6270, { tex: 'metal' }); V.box(c, 1.22, 0.14, 0.92, 0, 0.7, 0, 0xffd24a, { emissive: 0xffb000, emissiveIntensity: 1.5 });
+    const ring = new THREE.Mesh(new THREE.RingGeometry(0.9, 1.15, 32), new THREE.MeshBasicMaterial({ color: 0xffd24a, transparent: true, opacity: 0.45, depthWrite: false })); ring.rotation.x = -Math.PI / 2; ring.position.y = 0.06; c.add(ring);
+    const lb = label('Salvage'); lb.position.y = 2.2; c.add(lb); c.userData = { key: 'salvage', ring, label: lb, gid }; c.position.set(x, w.H(x, z), z); w.g.add(c); walker.stations.push(c);
+  }
+}
 
 // ---------------- multiplayer (online crews) ----------------
 const NET = { conn: null, code: 'PUBLIC', roster: [], chat: [], remotes: {}, status: 'offline', sendT: 0,
@@ -529,14 +608,14 @@ function onShip(p) {
 }
 function updWorld(dt) {
   if (WORLD.status === 'online' && WORLD.conn) {
-    WORLD.posT -= dt; if (WORLD.posT <= 0) { WORLD.posT = mode === 'helm' ? 0.2 : 2; WORLD.conn.send('spos', { id: NET.me.id, x: +baseGroup.position.x.toFixed(1), y: +baseGroup.position.y.toFixed(1), z: +baseGroup.position.z.toFixed(1), yaw: +baseGroup.rotation.y.toFixed(2) }); }
+    WORLD.posT -= dt; if (WORLD.posT <= 0) { WORLD.posT = mode === 'helm' ? 0.2 : S.course ? 0.5 : 2; WORLD.conn.send('spos', { id: NET.me.id, x: +baseGroup.position.x.toFixed(1), y: +baseGroup.position.y.toFixed(1), z: +baseGroup.position.z.toFixed(1), yaw: +baseGroup.rotation.y.toFixed(2) }); }
     WORLD.scoreT -= dt; if (WORLD.scoreT <= 0) { WORLD.scoreT = 30; if (S.rep > 0 || S.raids > 0) submitScore({ id: `${NET.me.id}-${SLOT}`, name: NET.me.name.slice(0, 20), rep: Math.min(1000000, S.rep), raids: Math.min(100000, S.raids), day: Math.min(100000, S.day), ship: R.MSHIPS[S.mship.hull].name }).then(() => {}, () => {}); }
   }
   const ids = new Set(WORLD.roster.map(p => p.id)), now = performance.now();
   Object.entries(WORLD.ships).forEach(([id, r]) => {
     if (!ids.has(id) && now - r.seen > 8000) { base.scene.remove(r.mesh); delete WORLD.ships[id]; return; }
     if (mode === 'raid' || mode === 'interior' || mode === 'build') return;
-    const tgt = r.slot.clone().add(r.off); tgt.y += Math.sin(T * 0.6 + r.slot.x) * 0.5; r.mesh.position.lerp(tgt, Math.min(1, dt * 2)); r.mesh.rotation.y += (r.yaw - r.mesh.rotation.y) * Math.min(1, dt * 2); r.mesh.userData.update(T, dt);
+    const tgt = new THREE.Vector3(r.slot.x, 0, r.slot.z).setLength(70).add(r.off); tgt.y = r.slot.y + r.off.y; tgt.y += Math.sin(T * 0.6 + r.slot.x) * 0.5; r.mesh.position.lerp(tgt, Math.min(1, dt * 2)); r.mesh.rotation.y += (r.yaw - r.mesh.rotation.y) * Math.min(1, dt * 2); r.mesh.userData.update(T, dt);
   });
 }
 function loadBoard() { topScores().then(b => { WORLD.board = b; netRefresh(); }, () => {}); }
@@ -561,10 +640,10 @@ function tabNet() {
 function setMode(m) {
   mode = m; controls.enabled = m === 'title'; icontrols.enabled = m === 'build';
   if (m === 'interior' || m === 'build') { rebuildInner(true); icam.position.set(0, 7, 15); icontrols.target.set(0, 2, 0); }
-  if (m === 'interior') placeWalker('room'); if (m === 'walk') { baseGroup.userData.bob = true; placeWalker('deck'); }
+  if (m === 'interior') placeWalker('room'); if (m === 'walk') { baseGroup.userData.bob = true; placeWalker('deck'); } if (m === 'ground') placeWalker('ground');
   if (m === 'raid' || m === 'helm' || m === 'signal') closeHolo();
   if (m === 'raid') $('#modal').className = 'hide';
-  $('#hud').classList.toggle('hide', !(m === 'walk' || m === 'interior'));
+  $('#hud').classList.toggle('hide', !(m === 'walk' || m === 'interior' || m === 'ground'));
   $('#streamUI').className = m === 'signal' ? '' : 'hide'; $('#raidUI').className = m === 'raid' || m === 'helm' ? '' : 'hide';
   $('#feed').classList.toggle('hide', m !== 'walk');
   if (m !== 'raid' && raid) { raid.scene.traverse(o => o.isInstancedMesh && o.dispose()); raid = null; }
@@ -687,9 +766,12 @@ function tabMap() {
   ${R.REGIONS.map(g => { const match = s.clues.filter(c => g.marks.includes(c)).length, isC = s.clues.length && cand.includes(g), pinned = s.located && s.region === g.id;
     return `<g class="reg" data-a="pin" data-x="${g.id}"><path d="${blob(g)}" fill="${g.color}" stroke="${pinned ? '#ff5a4a' : nav2 && isC ? '#ffe04a' : '#0d2a3a'}" stroke-width="${pinned || (nav2 && isC) ? 3 : 1.5}" opacity="${s.clues.length && !match ? 0.55 : 1}"/>
     <text x="${g.x}" y="${g.y - 6}" text-anchor="middle" class="rn">${g.name}</text><text x="${g.x}" y="${g.y + 9}" text-anchor="middle" class="rm">${s.clues.length ? `${match}/${s.clues.length} clues match` : ''}</text>${pinned ? `<text x="${g.x}" y="${g.y + 24}" text-anchor="middle" class="pin">📍 TARGET</text>` : ''}</g>`; }).join('')}
+  ${(() => { const [mx, my] = toMap(baseGroup.position); return `<g pointer-events="none"><circle cx="${mx.toFixed(1)}" cy="${my.toFixed(1)}" r="5" fill="#4ad8ff" stroke="#04121a" stroke-width="2"/><text x="${(mx + 8).toFixed(1)}" y="${(my + 3).toFixed(1)}" class="rm">YOU</text></g>`; })()}
   ${R.STATIONS.map(st => { const used = (s.bearings || []).some(b => b.st === st.id); return `<g class="reg" data-a="bearing" data-x="${st.id}"><polygon points="${st.x},${st.y - 7} ${st.x - 7},${st.y + 6} ${st.x + 7},${st.y + 6}" fill="${used ? '#ff5a4a' : '#ffe04a'}" stroke="#10202c" stroke-width="1.5"/></g>`; }).join('')}
   ${(s.bearings || []).map(b => { const st = R.STATIONS.find(q => q.id === b.st); return `<line x1="${st.x}" y1="${st.y}" x2="${(st.x + Math.cos(b.ang) * 420).toFixed(1)}" y2="${(st.y + Math.sin(b.ang) * 420).toFixed(1)}" stroke="#ff5a4a" stroke-width="2" stroke-dasharray="6 4" opacity=".9" pointer-events="none"/>`; }).join('')}</svg>
   <p class="dim">${s.located ? `✓ ${esc(s.name)} located in ${R.region(s.region).name}. Plan a raid!` : s.clues.length + (s.bearings || []).length < 3 ? 'Tap the yellow relay triangles to take bearings, and decode clues on the Signals tab. You need 3 pieces of evidence in total.' : `Where the red bearing lines cross and clues match, tap that region. ${nav2 ? `Nav highlights ${cand.length} candidate(s).` : 'Upgrade Nav & Comms to Lv 2 to highlight candidates.'} Wrong guesses raise alert.`}</p>
+  <h3>Travel</h3><p class="dim">${S.course ? `En route to <b>${esc((worldIsl[S.course.id] || {}).name || '?')}</b> — ${Math.round(distTo(worldIsl[S.course.id]))}u left. <button data-a="course" data-x="">Cancel</button>` : 'Pick a destination — the mothership flies itself while you walk the deck. Or fly it yourself at the Helm.'}</p>
+  ${Object.values(worldIsl).map(w => { const d = Math.round(distTo(w)); return `<div class="kv"><span>${esc(w.name)}${w.kind === 'region' && S.streamers.some(x => x.located && x.region === w.id) ? ' 🎯' : ''}</span>${d < 120 ? '<b class="ok">IN RANGE</b>' : `<button data-a="course" data-x="${w.id}">${d}u · Set course</button>`}</div>`; }).join('')}
   <h3>Landmark atlas</h3><div class="atlas">${R.REGIONS.map(g => `<div><b>${g.name}</b><small>${g.marks.map(k => M[k]).join(' · ')}</small></div>`).join('')}</div>`;
 }
 function blob(g) { const pts = []; for (let i = 0; i < 9; i++) { const a = i / 9 * Math.PI * 2, r = 42 + Math.sin(i * 2.3 + g.x) * 8; pts.push([g.x + Math.cos(a) * r * 1.15, g.y + Math.sin(a) * r * 0.8]); } return 'M' + pts.map(p => p.map(n => n.toFixed(1)).join(',')).join('L') + 'Z'; }
@@ -718,7 +800,7 @@ function tabRaid() {
     <b>${CT[c.type].name}</b><span class="role">${CT[c.type].role}</span><span class="dim">${dis ? 'DOWNED' : `${Math.round(c.hp)}/${R.craftMax(c)} hp`} · ${esc(craftOwner(c.id) || 'no crew')}</span></label>`; }).join('')}
   <h3>3 · Approach</h3><div class="chips">${[['stealth', 'Stealth', 'Smaller detection, quieter'], ['distraction', 'Distraction', 'Half the turrets distracted for 20s'], ['assault', 'Assault', 'Turrets weaker, but alarm rises fast']].map(([k, n, d]) => `<button class="chipbtn ${plan.approach === k ? 'sel' : ''}" data-a="approach" data-x="${k}" title="${d}">${n}</button>`).join('')}</div>
   <p class="dim">${{ stealth: 'Stealth: −30% turret detection, −35% alarm gain.', distraction: 'Distraction: half the turrets look away for the first 20 seconds.', assault: 'Assault: turrets start damaged and fire faster; loot −10% (smashed crates).' }[plan.approach]}</p>
-  <p class="dim">${DAYLIGHT < 0.3 ? '🌙 Night raid: turrets see 25% less, but searchlights trigger alarms 35% faster.' : '☀ Day raid: turrets at full range. Raid at night to slip past them.'}</p><p class="dim">Fuel: ${S.inv.fuel || 0} cells · this raid uses ${R.fuelNeed(plan.crafts.length)}${S.boosts.jammer ? ' · 📡 Jammer active' : ''}${S.boosts.overclock ? ' · ⚡ Overclock active' : ''}</p><button class="primary big" data-a="launch" ${plan.crafts.length ? '' : 'disabled'}>🚀 LAUNCH FLEET</button>`}`;
+  <p class="dim">${DAYLIGHT < 0.3 ? '🌙 Night raid: turrets see 25% less, but searchlights trigger alarms 35% faster.' : '☀ Day raid: turrets at full range. Raid at night to slip past them.'}</p>${(() => { const ti = targetIsland(s), d = distTo(ti); return ti ? `<p class="dim">${d > 170 ? `🚀 Out of range: ${esc(ti.name)} is ${Math.round(d)}u away. <button data-a="course" data-x="${ti.id}">Set course</button>` : `✅ In range of ${esc(ti.name)}`}</p>` : ''; })()}<p class="dim">Fuel: ${S.inv.fuel || 0} cells · this raid uses ${R.fuelNeed(plan.crafts.length)}${S.boosts.jammer ? ' · 📡 Jammer active' : ''}${S.boosts.overclock ? ' · ⚡ Overclock active' : ''}</p><button class="primary big" data-a="launch" ${plan.crafts.length ? '' : 'disabled'}>🚀 LAUNCH FLEET</button>`}`;
 }
 const TABFN = { market: tabMarket, black: tabBlack, hire: tabHire, net: tabNet, inside: tabInside, build: tabBuild, base: tabBase, hangar: tabHangar, signals: tabSignals, map: tabMap, crew: tabCrew, raid: tabRaid };
 function renderUI() {
@@ -727,7 +809,7 @@ function renderUI() {
   $('#tabs').innerHTML = TABS.map(([k, n]) => `<button class="${k === tab || (tab === 'build' && k === 'hangar') ? 'sel' : ''}" data-a="tab" data-x="${k}">${n}</button>`).join('');
   if (holo) { const st = $('#tab').scrollTop; $('#tab').innerHTML = TABFN[tab](); $('#tab').scrollTop = st; }
   $('#feed').innerHTML = S.feed.slice(0, 6).map(f => `<div class="${f.kind}"><i>D${f.day}</i> ${esc(f.msg)}</div>`).join('');
-  rebuildBase(); rebuildInner();
+  rebuildBase(); rebuildInner(); buildWorld();
 }
 
 const ACTIONS = {
@@ -751,7 +833,8 @@ const ACTIONS = {
   pin: x => { const err = R.pinRegion(S, mapSel, x); if (!err) { toast('Target located! Plan your raid.'); plan.target = mapSel; } return err; },
   target: x => { plan.target = x; },
   approach: x => { plan.approach = x; },
-  launch: () => { if (!plan.target || !plan.crafts.length) return 'Choose a target and craft'; const need = R.fuelNeed(plan.crafts.length); if ((S.inv.fuel || 0) < need) return `Need ${need} fuel cells (have ${S.inv.fuel || 0}) — buy at the Sky Market`; startRaid(); },
+  course: x => { if (x) return setCourse(x); S.course = null; save(); return null; },
+  launch: () => { if (!plan.target || !plan.crafts.length) return 'Choose a target and craft'; { const ti = targetIsland(targetOf(plan.target)), d = distTo(ti); if (ti && d > 170) return `${ti.name} is ${Math.round(d)}u away — fly closer first (Map table → Set course)`; } const need = R.fuelNeed(plan.crafts.length); if ((S.inv.fuel || 0) < need) return `Need ${need} fuel cells (have ${S.inv.fuel || 0}) — buy at the Sky Market`; startRaid(); },
   contract: x => { plan.target = 'c:' + x; openHolo('raid'); },
   helm: () => { closeHolo(); startHelm(); },
   dock: () => stopHelm(),
@@ -805,12 +888,12 @@ const ray = new THREE.Raycaster(), ptr = new THREE.Vector2(); let downAt = null;
 canvas.addEventListener('pointerdown', e => { downAt = [e.clientX, e.clientY]; });
 canvas.addEventListener('pointerup', () => { lookDrag = null; });
 canvas.addEventListener('pointermove', e => {
-  if (!(mode === 'walk' || mode === 'interior') || !(e.buttons & 1) || joy.id === e.pointerId) return;
+  if (!(mode === 'walk' || mode === 'interior' || mode === 'ground') || !(e.buttons & 1) || joy.id === e.pointerId) return;
   if (!lookDrag) { lookDrag = [e.clientX, e.clientY]; return; }
   walker.yaw -= (e.clientX - lookDrag[0]) * 0.006; walker.pitch = THREE.MathUtils.clamp(walker.pitch + (e.clientY - lookDrag[1]) * 0.004, 0.05, 1.2); lookDrag = [e.clientX, e.clientY];
 });
-addEventListener('keydown', e => { if (e.target.tagName === 'INPUT' && e.target.type !== 'range') return; if (e.code === 'Escape') { if (!$('#modal').classList.contains('hide')) act($('#modal').dataset.close || 'closeModal'); else if (mode === 'signal') act('leave'); else if (mode === 'helm') act('dock'); else if (mode === 'build') act('tab', 'hangar'); else if (holo) act('closeHolo'); else if (mode === 'walk' || mode === 'interior') showLoad(true); } if (e.code === 'KeyE' && (mode === 'walk' || mode === 'interior')) keys.use = true; if (e.code === 'KeyT' && NET.conn && (mode === 'walk' || mode === 'interior') && !holo) { e.preventDefault(); $('#hudMsg').focus(); return; } if (mode === 'title') return; keys[e.code] = true; if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) e.preventDefault(); });
-addEventListener('keyup', e => { keys[e.code] = false; if (e.code === 'KeyE') keys.use = false; });
+addEventListener('keydown', e => { if (e.target.tagName === 'INPUT' && e.target.type !== 'range') return; if (e.code === 'Escape') { if (!$('#modal').classList.contains('hide')) act($('#modal').dataset.close || 'closeModal'); else if (mode === 'signal') act('leave'); else if (mode === 'helm') act('dock'); else if (mode === 'build') act('tab', 'hangar'); else if (holo) act('closeHolo'); else if (mode === 'walk' || mode === 'interior' || mode === 'ground') showLoad(true); } if (e.code === 'KeyE' && (mode === 'walk' || mode === 'interior' || mode === 'ground')) keys.use = true; if (e.code === 'KeyT' && NET.conn && (mode === 'walk' || mode === 'interior' || mode === 'ground') && !holo) { e.preventDefault(); $('#hudMsg').focus(); return; } if (mode === 'title') return; keys[e.code] = true; if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) e.preventDefault(); });
+addEventListener('keyup', e => { if (e.code === 'KeyR') { setTimeout(() => keys.KeyR = false, 120); return; } keys[e.code] = false; if (e.code === 'KeyE') setTimeout(() => keys.use = keys.KeyE, 120); });
 addEventListener('blur', () => Object.keys(keys).forEach(k => keys[k] = false));
 
 // ---------------- loop ----------------
@@ -836,7 +919,8 @@ function frame() {
 }
 function tick() {
   const dt = Math.min(clock.getDelta(), 0.1); T += dt; perf(dt); updNet(dt); if (mode !== 'raid' && mode !== 'interior' && mode !== 'build') decoUpd.forEach(f => f(T));
-  if (mode === 'title' || mode === 'walk' || mode === 'helm') { if (mode === 'walk') { baseGroup.userData.update(T, dt); updWalk(dt); } else if (mode === 'helm') { const y = baseGroup.position.y; baseGroup.userData.update(T, dt); baseGroup.position.y = y; updHelm(dt); } else { controls.update(); baseGroup.userData.update(T, dt); } base.scene.userData.update(T, dt); }
+  if (baseGroup) { updTravel(dt); base.scene.userData.focus.copy(mode === 'ground' && walker.ground ? walker.ground.pos : baseGroup.position); }
+  if (mode === 'title' || mode === 'walk' || mode === 'helm' || mode === 'ground') { if (mode === 'walk' || mode === 'ground') { baseGroup.userData.update(T, dt); updWalk(dt); } else if (mode === 'helm') { const y = baseGroup.position.y; baseGroup.userData.update(T, dt); baseGroup.position.y = y; updHelm(dt); } else { controls.update(); baseGroup.userData.update(T, dt); } base.scene.userData.update(T, dt); }
   else if (mode === 'signal') { baseGroup.userData.update(T, dt); updWalk(dt); base.scene.userData.update(T, dt); updSignal(dt);  } else if (mode === 'raid') updRaid(dt);
   else if (mode === 'interior' && inner) { inner.userData.update(T, dt); updWalk(dt); }
   else if (mode === 'build' && inner) { icontrols.update(); inner.userData.update(T, dt); }
@@ -872,4 +956,4 @@ function showLoad(pause) { $('#load').classList.remove('hide'); $('#slots').clas
 let crewDone = false; loadCrew().then(() => { setWalkerAvatar(); }).catch(e => console.warn('crew model failed, using block avatar', e)).finally(() => { crewDone = true; });
 let lp = 0; const lt = setInterval(() => { lp = Math.min(crewDone ? 100 : 92, lp + 9 + Math.random() * 14); $('#lfill').style.width = lp + '%'; if (lp >= 100) { clearInterval(lt); $('.lbar').classList.add('hide'); showLoad(false); } }, 90);
 resize(); renderUI(); setMode('title'); $('#hud').classList.add('hide'); requestAnimationFrame(frame);
-window.__bw = { get S() { return S; }, act, plan, get raid() { return raid; }, get mode() { return mode; }, get sig() { return sig; }, walker, keys, onShip: p => onShip(p), WORLD: () => WORLD, shipCfg: () => shipCfg() };
+window.__bw = { get S() { return S; }, act, plan, get raid() { return raid; }, get mode() { return mode; }, get sig() { return sig; }, walker, keys, onShip: p => onShip(p), WORLD: () => WORLD, shipCfg: () => shipCfg(), isl: () => worldIsl, get ship() { return baseGroup; } };
