@@ -1,0 +1,42 @@
+# BLOCKWARS AI — Sky Raiders (vertical slice v0.2)
+
+Voxel browser game: one upgradeable **main flying base**, a **small fleet** of specialised flying machines, and **fictional AI streamers** you locate from clues in their livestreams and then raid.
+
+- Live: https://blockwars-ai.vercel.app (Vercel project `blockwars-ai`)
+- Stack: Vite + Three.js (no other dependencies). Run: `npm install && npm run dev`. Build: `npm run build`.
+
+## Files
+| File | What it holds |
+|---|---|
+| `src/state.js` | All game rules and state: regions/landmarks, craft types, crew roles, upgrades, costs, investigation, raid modifiers, raid resolution. No rendering. |
+| `src/scene.js` | Voxel rendering: pixel texture, sky shader, animated sea, clouds, instanced terrain islands, 15 landmark builders, 5 craft models, the upgradeable flying base, streamer bases, particles. |
+| `src/main.js` | App shell: base view (orbit camera), UI panel tabs, livestream viewer + clue clicking, investigation map, raid planning, real-time raid gameplay, HUD/radar, sound, save/load. |
+| `src/style.css` | UI styling, responsive (desktop panel right / mobile bottom sheet, touch joystick). |
+
+## What is genuinely implemented
+1. **Flying base** (Base tab + 3D view): 8 upgrades (Hangar, Engines & Lift, Armour, Defences, Workshop, Crew Quarters, Vault, Nav & Comms), Lv 0–3. Each one is built onto the 3D base (hangar bays, engines, armour trim, turrets, crane, vault, radar dishes, cabins) and changes stats. Hull condition + repair. "Rest a day" restocks streamers and patches the fleet.
+2. **Fleet hangar**: 5 craft types: Sparrow scout, Mule cargo airship, Wisp infiltration, Rhino assault, Mender support. Each has a role ability in raids. Build, repair, and refit up to Lv 3 (capped by Workshop). Owned/launch caps come from the Hangar level. Parked craft appear on the base deck (click one to open the Hangar).
+3. **Livestreams** (Streams tab): each streamer has a 3D voxel stream scene of their region, with simulated chat and activity. Click landmarks in the background to record clues; decoys are not clues. Difficulty changes fog and camera (GrimByte is hard). A Scout crew member marks points of interest.
+4. **Investigation map**: 6 regions with overlapping landmarks (river bend, waterfall and cave entrance appear in two regions each). Shows clue-match counts; Nav Lv 2 highlights candidates. Pinning needs at least 2 clues, and a wrong pin raises streamer alert.
+5. **Crew**: 6 roles (Pilot, Scout, Engineer, Infiltrator, Defender, Captain). Recruit (capped by Quarters), train to Lv 3, assign to craft. Roles affect speed, damage, detection, winching, alarm, loot, repair costs and raid time.
+6. **Raids**: pick a located target, a fleet loadout (launch slots) and an approach (Stealth / Distraction / Assault), then launch:
+   - The fleet flies out from the flying base.
+   - You fly the formation (WASD or touch joystick) over the island. Hold SPACE to winch glowing loot crates (cargo capacity = sum of craft cargo).
+   - Turrets fire back and searchlights sweep; the alarm builds up and triggers full alert. ByteBandit hides a crate when alerted.
+   - The Rhino lets you FIRE at turrets, the Mender heals the fleet, and the Sparrow shows turret ranges.
+   - Craft can be downed (cargo lost). There is a timer, and the green ring is the escape point.
+7. **Consequences**: loot becomes coins (Vault and Captain bonuses). Damage carries over to the hangar, and Engineers field-repair after raids. Streamers fortify; GrimByte fortifies twice as fast. ByteBandit relocates after being robbed, so new clues are needed. Retaliation strikes damage the base (reduced by Defences). The day advances and loot regenerates.
+8. Objective tracker (NEXT bar), event feed, radar minimap, damage flash/shake, synth sound effects (toggle), adaptive resolution for Chromebooks, local save.
+
+## What is simulated / NOT implemented
+- AI streamers are **deterministic/random local simulation**, not real AI agents. Streams are rendered 3D scenes with scripted chat, not real video.
+- **No multiplayer, no backend, no accounts.** Progress is saved in `localStorage` on this device only.
+- No real-world locations or people. All streamers, places and theft are fictional.
+
+## Next steps (suggested)
+- Backend (e.g. Supabase) with server-authoritative currency/inventory/raid results before any multiplayer.
+- Co-op crews (shared base, players crewing different craft).
+- Streamer routines over a day/night cycle, moving valuables between rooms, ground infiltration stage after landing.
+- More regions/streamers, craft cosmetics, base interior.
+
+Original design brief: see `HANDOFF.md`.
