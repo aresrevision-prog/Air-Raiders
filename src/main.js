@@ -38,7 +38,7 @@ $('#app').innerHTML = `
   <div id="feed"></div>
   <div id="streamUI" class="hide"></div>
   <div id="raidUI" class="hide"></div>
-  <div id="toast"></div><div id="fade"></div><div id="travel" class="hide"></div>
+  <div id="toast"></div><div id="fade"></div><div id="travel" class="hide"></div><div id="qtrack" class="hide"></div>
   <div id="modal" class="hide"></div>
   <div id="hud"><div id="obj"></div><div id="prompt"></div><div id="hudchat"><div id="hudlog"></div><input id="hudMsg" maxlength="140" placeholder="T to chat · Enter to send"></div><div class="touch" id="walkTouch"><div id="wjoy" class="joy"><div id="wknob" class="knob"></div></div><div class="tbtns"><button id="bJump">JUMP</button><button id="bUse">USE</button></div></div></div>
   <div id="load"><div class="ltitle"><div class="mark big">A</div><h1>AIR RAIDERS</h1><p>SIGNAL HUNTERS · SEASON 01</p>
@@ -364,7 +364,7 @@ function renderRaidHUD() {
 function endRaid(success, reason, salvage) {
   const r = raid; if (r.phase === 'done') return; r.phase = 'done';
   const res = { success, reason, approach: plan.approach, crates: success ? r.carried : (salvage || 0), crafts: r.fleet.map(f => ({ id: f.c.id, hp: f.hp })), scrap: r.scrap };
-  const out = r.s.contract ? R.resolveContract(S, r.s.id, res) : r.s.wreck ? R.resolveWreck(S, r.s.id, res) : R.resolveRaid(S, r.s.id, res); save();
+  const out = r.s.contract ? R.resolveContract(S, r.s.id, res) : r.s.wreck ? R.resolveWreck(S, r.s.id, res) : R.resolveRaid(S, r.s.id, res); if (!r.s.contract && !r.s.wreck) out.lines.push(...R.questEvent(S, 'raid', { sid: r.s.id, success })); save();
   plan.crafts = plan.crafts.filter(id => S.fleet.find(f => f.id === id).hp > 0);
   showModal(`<h2 class="${success ? 'ok' : 'bad'}">${success ? 'RAID COMPLETE' : 'RAID FAILED'}</h2><p>${esc(reason)}</p><ul>${out.lines.map(l => `<li>${esc(l)}</li>`).join('')}</ul>
     <p class="dim">Fleet returned to the mothership. Repair damaged craft in the Hangar and spend loot on upgrades.</p><button class="primary" data-a="home">Return to mothership</button>`, 'home');
@@ -391,9 +391,9 @@ function updHelm(dt) {
 }
 
 // ---------------- walking on the ship ----------------
-const STN_NAME = { ramp: 'Boarding ramp', board: 'Board ship', salvage: 'Salvage crate', market: 'Sky Market', black: 'Black Market', hire: 'Hire hall', net: 'Crew link', helm: 'Helm', base: 'Upgrade terminal', hangar: 'Hangar terminal', signals: 'Radio console', map: 'Map table', crew: 'Crew board', raid: 'Launch console', hatch: 'Hatch below deck', exit: 'Ladder to deck', inside: 'Room terminal' };
+const STN_NAME = { quests: 'Quest log', settler: 'Talk', survey: 'Survey beacon', survivor: 'Stranded survivor', cache: 'Data cache', ramp: 'Boarding ramp', board: 'Board ship', salvage: 'Salvage crate', market: 'Sky Market', black: 'Black Market', hire: 'Hire hall', net: 'Crew link', helm: 'Helm', base: 'Upgrade terminal', hangar: 'Hangar terminal', signals: 'Radio console', map: 'Map table', crew: 'Crew board', raid: 'Launch console', hatch: 'Hatch below deck', exit: 'Ladder to deck', inside: 'Room terminal' };
 const DECK_STATIONS = [['signals', -11.6, -1.4], ['map', -9.2, -1.4], ['helm', -6.8, -1.4], ['crew', -10.8, 2.3], ['hire', -8.4, 2.3], ['net', -6.0, 2.3],
-  ['hatch', -3.6, -1.6], ['hangar', 0.2, -1.6], ['raid', 3.4, -1.6], ['base', 6.6, -1.6], ['market', 12.0, 0.2], ['black', 12.0, 3.2], ['ramp', -1.6, 7.5]];
+  ['hatch', -3.6, -1.6], ['hangar', 0.2, -1.6], ['raid', 3.4, -1.6], ['base', 6.6, -1.6], ['market', 12.0, 0.2], ['black', 12.0, 3.2], ['ramp', -1.6, 7.5], ['quests', -3.6, 2.3]];
 const ZONES = [['COMMAND', -9.2, 0.45, 6.5], ['CREW', -8.4, 3.75, 4], ['OPERATIONS', 1.5, -2.85, 7], ['FLIGHT LINE', 4.2, 3.95, 6], ['TRADE', 12.0, 1.7, 2.3]];
 function deckText(text, w) {
   const c = document.createElement('canvas'); c.width = 512; c.height = 96; const g = c.getContext('2d'); g.font = '700 64px Rajdhani, Inter, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = 'rgba(74,216,255,.75)'; g.fillText(text, 256, 52);
@@ -449,8 +449,8 @@ function updWalk(dt) {
   // nearest station
   let near = null, nd = 2.3; w.stations.forEach(st => { const d = Math.hypot(st.position.x - w.pos.x, st.position.z - w.pos.z); st.userData.ring.material.opacity = 0.35; const lp = st.userData.label.getWorldPosition(_lv), lo = THREE.MathUtils.clamp(1.7 - d / 6, 0, 1) * THREE.MathUtils.clamp((cam.position.distanceTo(lp) - 2.5) / 3, 0, 1); st.userData.label.material.opacity = lo; st.userData.label.visible = lo > 0.03; if (d < nd) { nd = d; near = st; } });
   w.near = near; if (near) near.userData.ring.material.opacity = 0.6 + Math.sin(T * 6) * 0.3;
-  $('#prompt').innerHTML = near && !busy ? `<b>E</b> ${STN_NAME[near.userData.key]}` : '';
-  const use = !!keys.use; if (use && !w.useWas && near && !busy) interact(near.userData.key, near); w.useWas = use;
+  $('#prompt').innerHTML = near && !busy ? `<b>E</b> ${near.userData.name || STN_NAME[near.userData.key]}` : '';
+  const use = !!keys.use || !!keys.useTap; keys.useTap = false; if (use && !w.useWas && near && !busy) interact(near.userData.key, near); w.useWas = use;
   // third-person camera
   const wp = w.parent.localToWorld(w.pos.clone().add(new THREE.Vector3(0, 1.7, 0))), dist = mode === 'interior' ? 6 : 8.5;
   const target = new THREE.Vector3(wp.x + Math.sin(w.yaw) * Math.cos(w.pitch) * dist, wp.y + Math.sin(w.pitch) * dist, wp.z + Math.cos(w.yaw) * Math.cos(w.pitch) * dist);
@@ -464,16 +464,20 @@ function updWalk(dt) {
 }
 function interact(k, st) {
   if (k === 'ramp') return disembark();
+  if (k === 'settler') { curSettler = st.userData.rid; sfx('click'); return openHolo('settler'); }
+  if (k === 'survey') { const m = R.questEvent(S, 'survey', { qid: st.userData.qid }); dropStation(st); save(); m.forEach(x => toast(x)); sfx('coin'); renderUI(); return; }
+  if (k === 'survivor') { const m = R.questEvent(S, 'survivor', { qid: st.userData.qid }); dropStation(st); save(); m.forEach(x => toast(x)); sfx('clue'); renderUI(); return; }
+  if (k === 'cache') { const m = R.collectCache(S, st.userData.cid); dropStation(st); save(); if (m) toast(m); sfx('clue'); renderUI(); return; }
   if (k === 'board') { sfx('click'); walker.pos.set(-1.6, 1, 6.2); toast('Back aboard the mothership'); return setMode('walk'); }
   if (k === 'salvage') { S.salvaged[st.userData.gid] = S.day; const sc = 3 + Math.floor(Math.random() * 5), gd = ['alloy', 'fuel', 'tech', 'rations'][Math.floor(Math.random() * 4)]; S.scrap += sc; S.inv[gd] = (S.inv[gd] || 0) + 1; save();
-    st.parent.remove(st); walker.stations = walker.stations.filter(x => x !== st); toast(`Salvaged +${sc} scrap and 1× ${(R.GOODS[gd] || { name: gd }).name}`); sfx('coin'); renderUI(); return; }
+    dropStation(st); toast(`Salvaged +${sc} scrap and 1× ${(R.GOODS[gd] || { name: gd }).name}`); R.questEvent(S, 'salvage', { isl: walker.ground.id }).forEach(m => setTimeout(() => toast(m), 1400)); save(); sfx('coin'); renderUI(); return; }
   sfx('click');
   if (k === 'helm') return startHelm();
   if (k === 'hatch') { room = 'bridge'; walker.pos.set(0, 0, 4.6); walker.yaw = 0; return setMode('interior'); }
   if (k === 'exit') { walker.pos.set(-3.6, 1, -0.2); walker.yaw = 0; return setMode('walk'); }
   openHolo(k);
 }
-function openHolo(k) { if (k === 'net') loadBoard(); tab = k; holo = true; $('#panel').classList.remove('hide'); $('#holotitle').textContent = STN_NAME[k] || (k === 'build' ? 'Shipyard' : ''); $('#tab').scrollTop = 0; renderUI(); }
+function openHolo(k) { if (k === 'net') loadBoard(); tab = k; holo = true; $('#panel').classList.remove('hide'); $('#holotitle').textContent = k === 'settler' && curSettler ? R.SETTLERS[curSettler].name : STN_NAME[k] || (k === 'build' ? 'Shipyard' : ''); $('#tab').scrollTop = 0; renderUI(); }
 function closeHolo() { holo = false; $('#panel').classList.add('hide'); }
 
 // ---------------- the sky world: real islands you travel to ----------------
@@ -482,11 +486,11 @@ const regionPos = r => new THREE.Vector3((r.x - 170) * 5.5, -8, (r.y - 125) * 5.
 const toMap = v => [v.x / 5.5 + 170, v.z / 5.5 + 125];
 function addIsland(id, name, kind, g, pos, Rr, H, csolids) {
   g.position.copy(pos); const tag = label(name); tag.scale.set(Rr * 0.7 + 16, (Rr * 0.7 + 16) * 0.19, 1); tag.position.y = 18 + Rr * 0.3; tag.material.depthTest = false; tag.material.fog = false; tag.renderOrder = 5; g.add(tag);
-  base.scene.add(g); worldIsl[id] = { id, name, kind, g, pos, R: Rr, H, csolids, tag };
+  const qb = new THREE.Mesh(new THREE.CylinderGeometry(2, 2, 320, 10, 1, true), new THREE.MeshBasicMaterial({ color: 0xffc83a, transparent: true, opacity: 0.32, depthWrite: false, fog: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide })); qb.position.y = 160; qb.visible = false; g.add(qb);
+  base.scene.add(g); worldIsl[id] = { id, name, kind, g, pos, R: Rr, H, csolids, tag, qb };
 }
 function buildWorld() {
-  const sig = JSON.stringify([S.streamers.map(s => [s.region, s.def, s.color]), S.wrecks.map(w => [w.id, w.region])]); if (sig === worldSig) return; worldSig = sig;
-  const keepGround = mode === 'ground' && walker.ground ? walker.ground.id : null; if (keepGround) { walker.pos.set(-1.6, 1, 6.2); setMode('walk'); }
+  const sig = JSON.stringify([S.streamers.map(s => [s.region, s.def, s.color]), S.wrecks.map(w => [w.id, w.region])]); if (sig === worldSig || mode === 'ground') return; worldSig = sig;
   Object.values(worldIsl).forEach(w => base.scene.remove(w.g)); Object.keys(worldIsl).forEach(k => delete worldIsl[k]); decoUpd.length = 0;
   R.REGIONS.forEach((r, i) => {
     const g = V.island(60, V.PALETTES[r.id], 40 + i, true, 0.45), H = g.userData.heightAt, cs = [];
@@ -505,11 +509,11 @@ function buildWorld() {
 function nearestIsland() { if (!baseGroup) return null; let best = null; const p = baseGroup.position; Object.values(worldIsl).forEach(w => { const d = Math.hypot(w.pos.x - p.x, w.pos.z - p.z) - w.R; if (!best || d < best.d) best = { w, d }; }); if (best) best.d = Math.max(0, best.d); return best; }
 const targetIsland = s => !s ? null : s.wreck ? worldIsl['w:' + s.id] : worldIsl[s.region] || null;
 const distTo = w => w && baseGroup ? Math.max(0, Math.hypot(w.pos.x - baseGroup.position.x, w.pos.z - baseGroup.position.z) - w.R) : 1e9;
-function setCourse(id) { const w = worldIsl[id]; if (!w) return 'Unknown destination'; S.course = { id }; save(); closeHolo && closeHolo(); toast(`Course set: ${w.name} (${Math.round(distTo(w))}u). Autopilot engaged — walk the deck while you cruise.`); sfx('click'); return null; }
+function setCourse(id) { const w = worldIsl[id]; if (!w) return 'Unknown destination'; if (mode === 'ground') return 'Board the ship first, then set a course'; S.course = { id }; save(); closeHolo && closeHolo(); toast(`Course set: ${w.name} (${Math.round(distTo(w))}u). Autopilot engaged — walk the deck while you cruise.`); sfx('click'); return null; }
 let spotT = 0;
 function updTravel(dt) {
   const g = baseGroup;
-  if (S.course && mode !== 'helm' && mode !== 'raid') {
+  if (S.course && mode !== 'helm' && mode !== 'raid' && mode !== 'ground') {
     const w = worldIsl[S.course.id]; if (!w) { S.course = null; return; }
     const dx = w.pos.x - g.position.x, dz = w.pos.z - g.position.z, d = Math.hypot(dx, dz), stop = w.R + 45;
     if (d <= stop) { S.course = null; S.pos = { x: g.position.x, z: g.position.z, yaw: g.rotation.y }; save(); toast(`Arrived at ${w.name}. Take the Boarding ramp (stern) to go ashore.`); sfx('coin'); renderUI(); }
@@ -522,6 +526,7 @@ function updTravel(dt) {
   }
   spotT -= dt; if (spotT <= 0) { spotT = 1; const p = mode === 'ground' && walker.ground ? walker.ground.pos : g.position;
     S.streamers.forEach(s => { if (s.located) return; const w = worldIsl[s.region]; if (w && Math.hypot(w.pos.x - p.x, w.pos.z - p.z) < w.R + 80) { s.located = true; R.log(S, `Spotted ${s.name}'s outpost on ${w.name}!`, 'good'); toast(`👁 Spotted ${s.name}'s outpost on ${w.name}!`); sfx('clue'); save(); renderUI(); } });
+    updQuests();
     const tr = $('#travel'); if (tr) { const w = S.course && worldIsl[S.course.id]; tr.classList.toggle('hide', !w || mode === 'raid'); if (w) tr.textContent = `AUTOPILOT → ${w.name.toUpperCase()} · ${Math.round(distTo(w))}u`; }
   }
   Object.values(worldIsl).forEach(w => { const d = Math.hypot(w.pos.x - g.position.x, w.pos.z - g.position.z); w.tag.material.opacity = THREE.MathUtils.clamp((d - w.R - 25) / 60, 0, 1); });
@@ -530,7 +535,7 @@ function disembark() {
   if (S.course) return toast('Autopilot is still flying — wait until you arrive, or cancel at the Map table', true);
   const n = nearestIsland(); if (!n || n.d > 120) return toast(n ? `No land below. Nearest: ${n.w.name} (${Math.round(n.d)}u) — set a course at the Map table` : 'No land nearby', true);
   const w = n.w, dir = new THREE.Vector3(baseGroup.position.x - w.pos.x, 0, baseGroup.position.z - w.pos.z).normalize(), lp = dir.clone().multiplyScalar(w.R * 0.82);
-  walker.ground = w; walker.landing = lp; walker.pos.set(lp.x, w.H(lp.x, lp.z), lp.z); walker.yaw = Math.atan2(dir.x, dir.z); walker.pitch = 0.25; walker.vy = 0;
+  walker.ground = w; walker.landing = lp; const sp = lp.clone().sub(dir.clone().multiplyScalar(3.4)); walker.pos.set(sp.x, w.H(sp.x, sp.z), sp.z); walker.yaw = Math.atan2(dir.x, dir.z); walker.pitch = 0.25; walker.vy = 0;
   const f = $('#fade'); if (f) { f.className = 'on'; requestAnimationFrame(() => requestAnimationFrame(() => f.className = '')); }
   sfx('click'); setMode('ground'); toast(`Ashore on ${w.name}. Grab salvage, then walk back to the blue Board-ship beacon.`);
 }
@@ -539,6 +544,21 @@ function placeGround() {
   walker.stations.forEach(st => st.parent && st.parent.remove(st)); walker.decor.forEach(d => d.parent && d.parent.remove(d)); walker.decor = [];
   const b = stationMesh('board'); b.position.set(walker.landing.x, w.H(walker.landing.x, walker.landing.z), walker.landing.z); w.g.add(b); walker.stations = [b];
   const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.6, 1.0, 60, 12, 1, true), new THREE.MeshBasicMaterial({ color: 0x4ad8ff, transparent: true, opacity: 0.22, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide })); beam.position.y = 30; b.add(beam); walker.decor.push(b);
+  walker.gAnim = [];
+  if (w.kind === 'region') {
+    const G = R.SETTLERS[w.id], a = 1.95, x = Math.cos(a) * 22, z = Math.sin(a) * 22, has = R.questOffer(S, w.id) || R.turnIns(S, w.id).length;
+    const c = new THREE.Group(), av = makeAvatar(G.suit, seedOf(w.id + 'npc')); c.add(av);
+    V.box(c, 3.2, 0.12, 2.4, -2.6, 0.06, -1.4, 0x3a3328, { tex: 'planks' }); const tent = V.box(c, 2.6, 1.8, 2.0, -2.6, 0.95, -1.4, G.suit, { noTex: true, roughness: 0.9 }); tent.rotation.z = 0.02;
+    const lamp = V.box(c, 0.25, 0.4, 0.25, 1.4, 1.2, -0.8, 0xffd27a, { emissive: 0xffb040, emissiveIntensity: 2.5, noTex: true }); V.box(c, 0.08, 1.0, 0.08, 1.4, 0.5, -0.8, 0x2a2a2a);
+    const pl = new THREE.PointLight(0xffb040, 6, 9, 1.6); pl.position.set(1.4, 1.4, -0.8); c.add(pl);
+    const ring = new THREE.Mesh(new THREE.RingGeometry(0.9, 1.15, 32), new THREE.MeshBasicMaterial({ color: 0xffc83a, transparent: true, opacity: 0.4, depthWrite: false })); ring.rotation.x = -Math.PI / 2; ring.position.y = 0.05; c.add(ring);
+    const lb = label(`${has ? '! ' : ''}${G.name} · ${G.role}`); lb.position.y = 4.4; c.add(lb);
+    c.userData = { key: 'settler', ring, label: lb, rid: w.id, name: `Talk to ${G.name}` }; c.position.set(x, w.H(x, z), z); c.rotation.y = -a - Math.PI / 2 + Math.PI; w.g.add(c); walker.stations.push(c); w.csolids = w.csolids.filter(q => !q.npc); w.csolids.push(Object.assign([x, z, 0.9], { npc: 1 })); walker.csolids = w.csolids;
+    walker.gAnim.push((t, dt) => { if (av.userData.anim) av.userData.anim(t, dt, false); const dx = walker.pos.x - c.position.x, dz = walker.pos.z - c.position.z; if (Math.hypot(dx, dz) < 7) { const want = Math.atan2(dx, dz) - c.rotation.y, d = ((want - av.rotation.y) % (Math.PI * 2) + Math.PI * 3) % (Math.PI * 2) - Math.PI; av.rotation.y += d * Math.min(1, dt * 5); } });
+    R.region(w.id).marks.forEach((mk, j) => { const cid = `${w.id}:c${j}`; if (S.caches[cid]) return; const ca = 0.9 + j * 2.094 + 0.6, cx = Math.cos(ca) * 49, cz = Math.sin(ca) * 49; spawnQ(w, 'cache', cx, cz, 0x4ad8ff, { cid }); });
+    S.quests.filter(q => q.type === 'survey' && q.target === w.id).forEach(q => { const la = 0.9 + q.mark * 2.094, sx = Math.cos(la) * 29, sz = Math.sin(la) * 29; spawnQ(w, 'survey', sx, sz, 0xffc83a, { qid: q.id }); });
+  }
+  if (w.kind === 'wreck') S.quests.filter(q => q.type === 'rescue' && !q.stage && 'w:' + q.wid === w.id).forEach(q => { const av = makeAvatar(0xd8d8d8, seedOf(q.id)); const st = spawnQ(w, 'survivor', 11, 5, 0xffc83a, { qid: q.id }); st.add(av); walker.gAnim.push((t, dt) => av.userData.anim && av.userData.anim(t, dt, false)); });
   const n = w.kind === 'market' ? 0 : w.kind === 'wreck' ? 4 : 5;
   for (let i = 0; i < n; i++) {
     const gid = w.id + ':' + i; if (S.salvaged[gid] === S.day) continue;
@@ -547,6 +567,39 @@ function placeGround() {
     const ring = new THREE.Mesh(new THREE.RingGeometry(0.9, 1.15, 32), new THREE.MeshBasicMaterial({ color: 0xffd24a, transparent: true, opacity: 0.45, depthWrite: false })); ring.rotation.x = -Math.PI / 2; ring.position.y = 0.06; c.add(ring);
     const lb = label('Salvage'); lb.position.y = 2.2; c.add(lb); c.userData = { key: 'salvage', ring, label: lb, gid }; c.position.set(x, w.H(x, z), z); w.g.add(c); walker.stations.push(c);
   }
+}
+
+function dropStation(st) { if (st.parent) st.parent.remove(st); walker.stations = walker.stations.filter(x => x !== st); }
+function spawnQ(w, key, x, z, col, data) {
+  const c = new THREE.Group(); let spin = null;
+  if (key === 'cache') { spin = new THREE.Mesh(new THREE.OctahedronGeometry(0.55), new THREE.MeshStandardMaterial({ color: 0x9fe8ff, emissive: 0x2ab8ff, emissiveIntensity: 2.2, metalness: 0.3, roughness: 0.2 })); spin.position.y = 1.3; c.add(spin); V.box(c, 0.9, 0.25, 0.9, 0, 0.12, 0, 0x2a303a, { tex: 'metal' }); }
+  if (key === 'survey') { V.box(c, 0.35, 1.8, 0.35, 0, 0.9, 0, 0x3a3f48, { tex: 'metal' }); spin = V.box(c, 0.7, 0.18, 0.7, 0, 1.9, 0, 0xffc83a, { emissive: 0xffa020, emissiveIntensity: 2.4, noTex: true }); }
+  const ring = new THREE.Mesh(new THREE.RingGeometry(0.9, 1.15, 32), new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.4, depthWrite: false })); ring.rotation.x = -Math.PI / 2; ring.position.y = 0.06; c.add(ring);
+  const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.25, 0.5, key === 'cache' ? 14 : 40, 10, 1, true), new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.22, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide })); beam.position.y = key === 'cache' ? 7 : 20; c.add(beam);
+  const lb = label(STN_NAME[key]); lb.position.y = key === 'survivor' ? 4.4 : 2.9; c.add(lb);
+  c.userData = { key, ring, label: lb, ...data }; c.position.set(x, w.H(x, z), z); w.g.add(c); walker.stations.push(c);
+  if (spin) walker.gAnim.push(t => { spin.rotation.y = t * 1.6; spin.position.y = (key === 'cache' ? 1.3 : 1.9) + Math.sin(t * 2.2) * 0.12; });
+  return c;
+}
+let curSettler = null;
+function updQuests() {
+  const tg = new Set(S.quests.map(q => R.questInfo(S, q).at).filter(Boolean)); Object.values(worldIsl).forEach(w => w.qb.visible = tg.has(w.id) && !(mode === 'ground' && walker.ground === w));
+  const el = $('#qtrack'); if (!el) return; el.classList.toggle('hide', !S.quests.length || mode === 'raid' || mode === 'title' || mode === 'build');
+  el.innerHTML = `<i>QUESTS · Q</i>` + S.quests.map(q => { const I = R.questInfo(S, q), w = I.at && worldIsl[I.at], d = w ? distTo(w) : null; return `<div><b>${esc(I.title)}</b><span>${esc(I.step)}${d != null ? (d < 120 ? ' · <em>here</em>' : ` · ${Math.round(d)}u`) : ''}</span></div>`; }).join('');
+}
+function tabQuests() {
+  const n = Object.keys(S.caches).length, last = n;
+  return `<h3>Active quests (${S.quests.length}/3)</h3>${S.quests.length ? S.quests.map(q => { const I = R.questInfo(S, q), w = I.at && worldIsl[I.at]; return `<div class="qcard"><b>${esc(I.title)}</b> <span class="ok">+${q.coins}🪙 +${q.rep}★${q.bonus ? ' +🎁' : ''}</span><p class="dim">${esc(I.step)}</p>${w ? (distTo(w) < 120 ? '<b class="ok">You are here</b> ' : `<button data-a="course" data-x="${w.id}">Set course · ${Math.round(distTo(w))}u</button> `) : ''}<button class="ghost" data-a="qabandon" data-x="${q.id}">Abandon</button></div>`; }).join('') : '<p class="dim">No quests yet. Fly to an island, take the Boarding ramp and talk to the settler (gold ring, “!” = has work). Gold sky beams mark quest targets.</p>'}
+  <h3>Settlers</h3>${R.REGIONS.map(r => { const G = R.SETTLERS[r.id], o = R.questOffer(S, r.id), t = R.turnIns(S, r.id).length, d = Math.round(distTo(worldIsl[r.id])); return `<div class="kv"><span>${esc(G.name)}, ${esc(G.role)} — ${esc(r.name)} <span class="dim">${d < 120 ? 'here' : d + 'u'}</span></span><b>${t ? '<span class="ok">Hand-in ready</span>' : o ? 'Has work' : '<span class="dim">Done today</span>'}</b></div>`; }).join('')}
+  <h3>Exploration</h3><div class="kv"><span>Data caches found</span><b>${n}/${R.CACHES.length}</b></div><div class="kv"><span>Quests completed</span><b>${S.qdone}</b></div>
+  <p class="dim">${last ? `Latest log: “${esc(R.cacheLore(last))}”` : 'Data caches glow cyan near the edges of each region island — three per island. Each holds a piece of sky lore.'}</p>`;
+}
+function tabSettler() {
+  const rid = curSettler, G = R.SETTLERS[rid], o = R.questOffer(S, rid), t = R.turnIns(S, rid);
+  return `<p><b>${esc(G.name)}</b>, ${esc(G.role)} of ${esc(R.region(rid).name)}</p><p class="dim">“${esc(G.hi)}”</p>
+  ${t.map(q => { const I = R.questInfo(S, q); return `<div class="qcard"><b>${esc(I.title)}</b><p class="dim">${esc(I.step)}</p><button class="primary" data-a="qturn" data-x="${q.id}">Hand over · +${q.coins}🪙 +${q.rep}★</button></div>`; }).join('')}
+  <h3>Work on offer</h3>${o ? (() => { const I = R.questInfo(S, o); return `<div class="qcard"><b>${esc(I.title)}</b><p class="dim">${esc(I.step)}</p><p>Reward: <b>${o.coins}</b> coins · <b>${o.rep}</b> rep${o.bonus ? ` · ${esc(R.BLACK_ITEMS[o.bonus].name)}` : ''}</p><button class="primary" data-a="qaccept">Accept quest</button></div>`; })() : '<p class="dim">No more work today. A new day starts after your next raid.</p>'}
+  <p class="dim">Quest log: ${S.quests.length}/3 · press Q anytime.</p>`;
 }
 
 // ---------------- multiplayer (online crews) ----------------
@@ -652,7 +705,7 @@ function setMode(m) {
 const cur = () => (mode === 'interior' || mode === 'build') && inner ? { scene: inner, cam: icam } : mode === 'raid' ? { scene: raid.scene, cam: raid.cam } : base;
 
 // ---------------- UI panel ----------------
-const TABS = [['base', 'Base'], ['inside', 'Inside'], ['hangar', 'Hangar'], ['signals', 'Signals'], ['map', 'Map'], ['crew', 'Crew'], ['raid', 'Raid']];
+const TABS = [['base', 'Base'], ['inside', 'Inside'], ['hangar', 'Hangar'], ['signals', 'Signals'], ['map', 'Map'], ['crew', 'Crew'], ['raid', 'Raid'], ['quests', 'Quests']];
 const pips = (l, m = 3) => `<span class="pips">${Array.from({ length: m }, (_, i) => `<i class="${i < l ? 'on' : ''}"></i>`).join('')}</span>`;
 const hpBar = (v, m) => `<div class="bar sm"><i style="width:${Math.max(0, v / m * 100)}%;background:${v / m > 0.5 ? '#9ef06c' : v / m > 0.25 ? '#f2c24b' : '#ff6a4d'}"></i></div>`;
 const craftOwner = id => S.crew.filter(m => m.craft === id).map(m => m.name).join(', ');
@@ -771,7 +824,7 @@ function tabMap() {
   ${(s.bearings || []).map(b => { const st = R.STATIONS.find(q => q.id === b.st); return `<line x1="${st.x}" y1="${st.y}" x2="${(st.x + Math.cos(b.ang) * 420).toFixed(1)}" y2="${(st.y + Math.sin(b.ang) * 420).toFixed(1)}" stroke="#ff5a4a" stroke-width="2" stroke-dasharray="6 4" opacity=".9" pointer-events="none"/>`; }).join('')}</svg>
   <p class="dim">${s.located ? `✓ ${esc(s.name)} located in ${R.region(s.region).name}. Plan a raid!` : s.clues.length + (s.bearings || []).length < 3 ? 'Tap the yellow relay triangles to take bearings, and decode clues on the Signals tab. You need 3 pieces of evidence in total.' : `Where the red bearing lines cross and clues match, tap that region. ${nav2 ? `Nav highlights ${cand.length} candidate(s).` : 'Upgrade Nav & Comms to Lv 2 to highlight candidates.'} Wrong guesses raise alert.`}</p>
   <h3>Travel</h3><p class="dim">${S.course ? `En route to <b>${esc((worldIsl[S.course.id] || {}).name || '?')}</b> — ${Math.round(distTo(worldIsl[S.course.id]))}u left. <button data-a="course" data-x="">Cancel</button>` : 'Pick a destination — the mothership flies itself while you walk the deck. Or fly it yourself at the Helm.'}</p>
-  ${Object.values(worldIsl).map(w => { const d = Math.round(distTo(w)); return `<div class="kv"><span>${esc(w.name)}${w.kind === 'region' && S.streamers.some(x => x.located && x.region === w.id) ? ' 🎯' : ''}</span>${d < 120 ? '<b class="ok">IN RANGE</b>' : `<button data-a="course" data-x="${w.id}">${d}u · Set course</button>`}</div>`; }).join('')}
+  ${Object.values(worldIsl).map(w => { const d = Math.round(distTo(w)); return `<div class="kv"><span>${esc(w.name)}${w.kind === 'region' && S.streamers.some(x => x.located && x.region === w.id) ? ' 🎯' : ''}${w.qb.visible ? ' ⭐' : ''}</span>${d < 120 ? '<b class="ok">IN RANGE</b>' : `<button data-a="course" data-x="${w.id}">${d}u · Set course</button>`}</div>`; }).join('')}
   <h3>Landmark atlas</h3><div class="atlas">${R.REGIONS.map(g => `<div><b>${g.name}</b><small>${g.marks.map(k => M[k]).join(' · ')}</small></div>`).join('')}</div>`;
 }
 function blob(g) { const pts = []; for (let i = 0; i < 9; i++) { const a = i / 9 * Math.PI * 2, r = 42 + Math.sin(i * 2.3 + g.x) * 8; pts.push([g.x + Math.cos(a) * r * 1.15, g.y + Math.sin(a) * r * 0.8]); } return 'M' + pts.map(p => p.map(n => n.toFixed(1)).join(',')).join('L') + 'Z'; }
@@ -802,14 +855,14 @@ function tabRaid() {
   <p class="dim">${{ stealth: 'Stealth: −30% turret detection, −35% alarm gain.', distraction: 'Distraction: half the turrets look away for the first 20 seconds.', assault: 'Assault: turrets start damaged and fire faster; loot −10% (smashed crates).' }[plan.approach]}</p>
   <p class="dim">${DAYLIGHT < 0.3 ? '🌙 Night raid: turrets see 25% less, but searchlights trigger alarms 35% faster.' : '☀ Day raid: turrets at full range. Raid at night to slip past them.'}</p>${(() => { const ti = targetIsland(s), d = distTo(ti); return ti ? `<p class="dim">${d > 170 ? `🚀 Out of range: ${esc(ti.name)} is ${Math.round(d)}u away. <button data-a="course" data-x="${ti.id}">Set course</button>` : `✅ In range of ${esc(ti.name)}`}</p>` : ''; })()}<p class="dim">Fuel: ${S.inv.fuel || 0} cells · this raid uses ${R.fuelNeed(plan.crafts.length)}${S.boosts.jammer ? ' · 📡 Jammer active' : ''}${S.boosts.overclock ? ' · ⚡ Overclock active' : ''}</p><button class="primary big" data-a="launch" ${plan.crafts.length ? '' : 'disabled'}>🚀 LAUNCH FLEET</button>`}`;
 }
-const TABFN = { market: tabMarket, black: tabBlack, hire: tabHire, net: tabNet, inside: tabInside, build: tabBuild, base: tabBase, hangar: tabHangar, signals: tabSignals, map: tabMap, crew: tabCrew, raid: tabRaid };
+const TABFN = { quests: tabQuests, settler: tabSettler, market: tabMarket, black: tabBlack, hire: tabHire, net: tabNet, inside: tabInside, build: tabBuild, base: tabBase, hangar: tabHangar, signals: tabSignals, map: tabMap, crew: tabCrew, raid: tabRaid };
 function renderUI() {
   $('#stats').innerHTML = `<span>🪙 <b>${S.coins}</b></span><span>★ <b>${S.rep}</b> rep</span><span>Day <b>${S.day}</b></span><span>Hull <b>${S.baseHp}/${R.baseMax(S)}</b></span><span id="clock">${clockText()}</span><span>Shield <b>${S.shield}/${R.shieldMax(S)}</b></span><span>⚙ <b>${S.scrap}</b> scrap</span><span>⛽ <b>${S.inv.fuel || 0}</b></span><span class="${S.heat > 45 ? 'hot' : ''}">🔥 Heat <b>${S.heat}</b></span>`;
   const [obj, otab] = objective(); $('#obj').innerHTML = `<span>NEXT</span> ${esc(obj)} <i>→ ${STN_NAME[otab] || ''}</i>`;
   $('#tabs').innerHTML = TABS.map(([k, n]) => `<button class="${k === tab || (tab === 'build' && k === 'hangar') ? 'sel' : ''}" data-a="tab" data-x="${k}">${n}</button>`).join('');
   if (holo) { const st = $('#tab').scrollTop; $('#tab').innerHTML = TABFN[tab](); $('#tab').scrollTop = st; }
   $('#feed').innerHTML = S.feed.slice(0, 6).map(f => `<div class="${f.kind}"><i>D${f.day}</i> ${esc(f.msg)}</div>`).join('');
-  rebuildBase(); rebuildInner(); buildWorld();
+  rebuildBase(); rebuildInner(); buildWorld(); if (baseGroup && Object.keys(worldIsl).length) updQuests();
 }
 
 const ACTIONS = {
@@ -833,6 +886,9 @@ const ACTIONS = {
   pin: x => { const err = R.pinRegion(S, mapSel, x); if (!err) { toast('Target located! Plan your raid.'); plan.target = mapSel; } return err; },
   target: x => { plan.target = x; },
   approach: x => { plan.approach = x; },
+  qaccept: () => { const e = R.acceptQuest(S, curSettler); if (e) return e; sfx('coin'); toast('Quest accepted — follow the gold sky beam (Q opens the quest log)'); return null; },
+  qturn: x => { const r = R.turnIn(S, x, curSettler); if (r.err) return r.err; toast(r.msg); sfx('coin'); return null; },
+  qabandon: x => R.abandonQuest(S, x),
   course: x => { if (x) return setCourse(x); S.course = null; save(); return null; },
   launch: () => { if (!plan.target || !plan.crafts.length) return 'Choose a target and craft'; { const ti = targetIsland(targetOf(plan.target)), d = distTo(ti); if (ti && d > 170) return `${ti.name} is ${Math.round(d)}u away — fly closer first (Map table → Set course)`; } const need = R.fuelNeed(plan.crafts.length); if ((S.inv.fuel || 0) < need) return `Need ${need} fuel cells (have ${S.inv.fuel || 0}) — buy at the Sky Market`; startRaid(); },
   contract: x => { plan.target = 'c:' + x; openHolo('raid'); },
@@ -892,8 +948,8 @@ canvas.addEventListener('pointermove', e => {
   if (!lookDrag) { lookDrag = [e.clientX, e.clientY]; return; }
   walker.yaw -= (e.clientX - lookDrag[0]) * 0.006; walker.pitch = THREE.MathUtils.clamp(walker.pitch + (e.clientY - lookDrag[1]) * 0.004, 0.05, 1.2); lookDrag = [e.clientX, e.clientY];
 });
-addEventListener('keydown', e => { if (e.target.tagName === 'INPUT' && e.target.type !== 'range') return; if (e.code === 'Escape') { if (!$('#modal').classList.contains('hide')) act($('#modal').dataset.close || 'closeModal'); else if (mode === 'signal') act('leave'); else if (mode === 'helm') act('dock'); else if (mode === 'build') act('tab', 'hangar'); else if (holo) act('closeHolo'); else if (mode === 'walk' || mode === 'interior' || mode === 'ground') showLoad(true); } if (e.code === 'KeyE' && (mode === 'walk' || mode === 'interior' || mode === 'ground')) keys.use = true; if (e.code === 'KeyT' && NET.conn && (mode === 'walk' || mode === 'interior' || mode === 'ground') && !holo) { e.preventDefault(); $('#hudMsg').focus(); return; } if (mode === 'title') return; keys[e.code] = true; if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) e.preventDefault(); });
-addEventListener('keyup', e => { if (e.code === 'KeyR') { setTimeout(() => keys.KeyR = false, 120); return; } keys[e.code] = false; if (e.code === 'KeyE') setTimeout(() => keys.use = keys.KeyE, 120); });
+addEventListener('keydown', e => { if (e.target.tagName === 'INPUT' && e.target.type !== 'range') return; if (e.code === 'Escape') { if (!$('#modal').classList.contains('hide')) act($('#modal').dataset.close || 'closeModal'); else if (mode === 'signal') act('leave'); else if (mode === 'helm') act('dock'); else if (mode === 'build') act('tab', 'hangar'); else if (holo) act('closeHolo'); else if (mode === 'walk' || mode === 'interior' || mode === 'ground') showLoad(true); } if (e.code === 'KeyE' && (mode === 'walk' || mode === 'interior' || mode === 'ground')) { if (!keys.use && !walker.useWas) keys.useTap = true; keys.use = true; } if (e.code === 'KeyT' && NET.conn && (mode === 'walk' || mode === 'interior' || mode === 'ground') && !holo) { e.preventDefault(); $('#hudMsg').focus(); return; } if (e.code === 'KeyQ' && (mode === 'walk' || mode === 'interior' || mode === 'ground') && !holo && $('#modal').classList.contains('hide')) { openHolo('quests'); return; } if (mode === 'title') return; keys[e.code] = true; if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) e.preventDefault(); });
+addEventListener('keyup', e => { if (e.code === 'KeyR') { setTimeout(() => keys.KeyR = false, 120); return; } keys[e.code] = false; if (e.code === 'KeyE') keys.use = false; });
 addEventListener('blur', () => Object.keys(keys).forEach(k => keys[k] = false));
 
 // ---------------- loop ----------------
@@ -919,6 +975,7 @@ function frame() {
 }
 function tick() {
   const dt = Math.min(clock.getDelta(), 0.1); T += dt; perf(dt); updNet(dt); if (mode !== 'raid' && mode !== 'interior' && mode !== 'build') decoUpd.forEach(f => f(T));
+  if (mode === 'ground' && walker.gAnim) walker.gAnim.forEach(f => f(T, dt));
   if (baseGroup) { updTravel(dt); base.scene.userData.focus.copy(mode === 'ground' && walker.ground ? walker.ground.pos : baseGroup.position); }
   if (mode === 'title' || mode === 'walk' || mode === 'helm' || mode === 'ground') { if (mode === 'walk' || mode === 'ground') { baseGroup.userData.update(T, dt); updWalk(dt); } else if (mode === 'helm') { const y = baseGroup.position.y; baseGroup.userData.update(T, dt); baseGroup.position.y = y; updHelm(dt); } else { controls.update(); baseGroup.userData.update(T, dt); } base.scene.userData.update(T, dt); }
   else if (mode === 'signal') { baseGroup.userData.update(T, dt); updWalk(dt); base.scene.userData.update(T, dt); updSignal(dt);  } else if (mode === 'raid') updRaid(dt);
@@ -956,4 +1013,4 @@ function showLoad(pause) { $('#load').classList.remove('hide'); $('#slots').clas
 let crewDone = false; loadCrew().then(() => { setWalkerAvatar(); }).catch(e => console.warn('crew model failed, using block avatar', e)).finally(() => { crewDone = true; });
 let lp = 0; const lt = setInterval(() => { lp = Math.min(crewDone ? 100 : 92, lp + 9 + Math.random() * 14); $('#lfill').style.width = lp + '%'; if (lp >= 100) { clearInterval(lt); $('.lbar').classList.add('hide'); showLoad(false); } }, 90);
 resize(); renderUI(); setMode('title'); $('#hud').classList.add('hide'); requestAnimationFrame(frame);
-window.__bw = { get S() { return S; }, act, plan, get raid() { return raid; }, get mode() { return mode; }, get sig() { return sig; }, walker, keys, onShip: p => onShip(p), WORLD: () => WORLD, shipCfg: () => shipCfg(), isl: () => worldIsl, get ship() { return baseGroup; } };
+window.__bw = { get S() { return S; }, act, plan, get raid() { return raid; }, get mode() { return mode; }, get sig() { return sig; }, walker, keys, onShip: p => onShip(p), WORLD: () => WORLD, shipCfg: () => shipCfg(), isl: () => worldIsl, R, get ship() { return baseGroup; } };

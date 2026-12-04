@@ -30,6 +30,13 @@ Voxel browser game: one upgradeable **main flying base**, a **small fleet** of s
 8. Guard drones (defence Lv 3+) that patrol, chase and shoot (Rhino can shoot them down); streamers walk a yard routine and run inside on alarm; environment-map reflections; How-to-play card (? button, Esc closes).
 9. Objective tracker (NEXT bar), event feed, radar minimap, damage flash/shake, synth sound effects (toggle), adaptive resolution for Chromebooks, local save.
 
+## v0.15: open world quests
+- Every region island has a **settler** (Ysolde, Brannoc, Odell, Mara, Cinder, Fen — `R.SETTLERS`) standing at a lantern camp. Walk up, press E to talk: one quest offer per settler per day (`questOffer`, deterministic per day), hand-ins, flavour line.
+- Quest types (`questInfo`, `questEvent`, `turnIn`): **courier** (deliver parcel to another settler), **supply run** (buy goods at Sky Market, bring back), **salvage** (recover N crates on an island), **survey** (walk to a gold survey beacon at a landmark), **bounty** (win a raid on a named rival — hooked in `endRaid`), **rescue** (find survivor at a wreck site, bring them home). Rewards: coins + rep scaled by distance and rep level, sometimes a Black Market boost. Max 3 active.
+- Quest targets get a **gold sky beam** on their island; HUD tracker (top right) shows each quest's next step and distance; Map travel list marks targets ⭐. **Quest log**: Q key, deck station, or the Quests tab (Set course / Abandon, settler status, exploration stats).
+- **Data caches**: 18 cyan caches (3 per region, near the island edges). Each gives coins + rep and a lore log in discovery order; all 18 = +1000 coins / +100 rep.
+- Fixes: E taps can't be missed at low frame rates; you land a few steps from the Board-ship beacon; world rebuilds wait until you're back aboard.
+
 ## v0.14: real travel + walking on islands
 - The sky world is real: all 6 region islands (positions = Map coords × 5.5), wreck islands, Sky Market and Black Market sit in the base scene at fixed world positions with floating name tags (`buildWorld()`, `worldIsl`). Ship position persists in `S.pos {x,z,yaw}`.
 - Travel: Map table → Travel list → **Set course** (autopilot, `S.course`, `updTravel`), so you can walk the deck while cruising; or fly the Helm (faster now, SHIFT boost, SPACE/C up/down, R dock keeps your position). HUD shows the autopilot target and distance.

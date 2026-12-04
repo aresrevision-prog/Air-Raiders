@@ -261,7 +261,7 @@ export const CONTRACTS = [
   { id: 'outpost', name: 'The Lost Outpost', desc: 'A signal is coming from a drifting platform beyond the cloud shelf. Scout the structure and salvage what you can.', region: 'ash', def: 1, crates: 3, coins: 200, color: 0x7aa0c8 },
   { id: 'convoy', name: 'Derelict Convoy', desc: 'A wrecked cargo convoy is snagged on a storm island. Its guard drones still work.', region: 'mist', def: 3, crates: 5, coins: 420, color: 0xc89a5a },
 ];
-export function migrate(S) { if (!S.pos) S.pos = { x: 0, z: 0, yaw: 0 }; if (!S.salvaged) S.salvaged = {}; if (S.course === undefined) S.course = null; if (S.suit == null) S.suit = 0xff6a2a; if (!S.podMig) { S.podMig = true; (S.fleet || []).forEach(c => { if (c.parts && (c.parts.hull === 'light' || c.parts.hull === 'standard')) c.parts.hull = 'pod'; }); if (S.mship) S.mship.paint = 0x4a5058; } if (!S.defs) S.defs = Array(8).fill(null); if (!S.wrecks) S.wrecks = [makeWreck(), makeWreck()]; if (!S.inv) S.inv = { fuel: 8 }; if (S.heat == null) S.heat = 0; if (!S.boosts) S.boosts = {}; if (!S.mercs) S.mercs = [mercOffer(), mercOffer(), mercOffer()]; const NM = { pete: ['Rustbucket Crew', 'Loud, sloppy radio — strong signal that leaks landmarks'], bandit: ['Byte Bandits', 'Frequency-hoppers — drifting signal, hide loot, relocate after raids'], grim: ['Grim Syndicate', 'Encrypted, weak signal — hard to trace, fortifies fast'] };
+export function migrate(S) { if (!S.quests) S.quests = []; if (!S.qoffers) S.qoffers = {}; if (!S.caches) S.caches = {}; if (!S.qdone) S.qdone = 0; if (!S.pos) S.pos = { x: 0, z: 0, yaw: 0 }; if (!S.salvaged) S.salvaged = {}; if (S.course === undefined) S.course = null; if (S.suit == null) S.suit = 0xff6a2a; if (!S.podMig) { S.podMig = true; (S.fleet || []).forEach(c => { if (c.parts && (c.parts.hull === 'light' || c.parts.hull === 'standard')) c.parts.hull = 'pod'; }); if (S.mship) S.mship.paint = 0x4a5058; } if (!S.defs) S.defs = Array(8).fill(null); if (!S.wrecks) S.wrecks = [makeWreck(), makeWreck()]; if (!S.inv) S.inv = { fuel: 8 }; if (S.heat == null) S.heat = 0; if (!S.boosts) S.boosts = {}; if (!S.mercs) S.mercs = [mercOffer(), mercOffer(), mercOffer()]; const NM = { pete: ['Rustbucket Crew', 'Loud, sloppy radio — strong signal that leaks landmarks'], bandit: ['Byte Bandits', 'Frequency-hoppers — drifting signal, hide loot, relocate after raids'], grim: ['Grim Syndicate', 'Encrypted, weak signal — hard to trace, fortifies fast'] };
   S.streamers.forEach(x => { if (NM[x.id]) [x.name, x.pers] = NM[x.id]; if (!x.bearings) x.bearings = []; }); if (!S.mship) S.mship = { hull: 'cruiser', paint: 0x4a5058, trim: 0x6ad8ff }; S.fleet.forEach(withParts); if (!S.decor) S.decor = Object.fromEntries(Object.keys(ROOMS).map(k => [k, [null, null, null]])); if (S.shield == null) S.shield = 50; if (S.scrap == null) S.scrap = 48; if (!S.contracts) S.contracts = CONTRACTS.map(c => ({ id: c.id, done: false })); return S; }
 export const shieldMax = S => 50 + 25 * S.upg.defences + (S.defs || []).reduce((a, k) => a + (k && DEFENCES[k].shield || 0), 0);
 export const craftUpScrap = c => 10 * c.lvl;
@@ -429,3 +429,65 @@ export function resolveRaid(S, sid, res) {
 }
 
 export { newDay };
+
+// ---------------- open world: settlers, quests, data caches ----------------
+export const SETTLERS = {
+  frost: { name: 'Ysolde', role: 'ice-cutter', suit: 0x9fd0ff, hi: 'Cold up here, captain. Colder still without supplies.' },
+  mist: { name: 'Brannoc', role: 'gorge pilot', suit: 0x3aa88a, hi: 'The mist hides a lot. Ships, mostly. Some still have cargo.' },
+  red: { name: 'Odell', role: 'skyfarmer', suit: 0xd09a3a, hi: 'Harvest is in, but the raiders keep taking the profits.' },
+  isles: { name: 'Mara', role: 'lighthouse keeper', suit: 0x3a7ad8, hi: 'My lamp sees every ship in these skies. Yours too.' },
+  ash: { name: 'Cinder', role: 'scavenger', suit: 0x8a5a4a, hi: 'Everything in the Ruins is for sale. Including the truth.' },
+  glim: { name: 'Fen', role: 'warden', suit: 0x5ab84a, hi: 'Walk softly. The woods remember every footstep.' },
+};
+export const CACHES = REGIONS.flatMap(r => [0, 1, 2].map(i => `${r.id}:c${i}`));
+const LORE = ['Log 1: the islands rose the day the old ground burned.', 'Log 2: the relays were built to find each other, not us.', 'Log 3: GrimByte once flew for the Sky Market guard.', 'Log 4: there is no bottom below the clouds. We checked.', 'Log 5: Frostfang ice never melts — it hums at night.', 'Log 6: every signal leaks a little of where it came from.', 'Log 7: the first mothership was a cargo hauler with ideas.', 'Log 8: Black Market prices rise when the moon is full.', 'Log 9: ByteBandit has never been caught twice in one place.', 'Log 10: the Glimmer crystals store sunlight for years.', 'Log 11: Ashen Ruins were a city. The tower was its clock.', 'Log 12: pilots say the Sunken Isles were once underwater.', 'Log 13: Redfield wheat is grown upside down, roots in the sky.', 'Log 14: the mist in the gorge is warm. Nobody knows why.', 'Log 15: crashed ships call out for nine days, then go quiet.', 'Log 16: a jumpsuit colour is a crew’s promise to each other.', 'Log 17: somewhere there is a seventh island no map shows.', 'Log 18: whoever reads all of these: the sky is yours.'];
+export const cacheLore = n => LORE[Math.max(0, Math.min(LORE.length, n) - 1)];
+const rng = seed => { let s = Math.abs(Math.floor(seed)) % 2147483646 + 1; return () => (s = s * 16807 % 2147483647) / 2147483647; };
+const qLvl = S => 1 + Math.min(6, Math.floor(S.rep / 120));
+export function questOffer(S, rid) {
+  const o = S.qoffers[rid]; if (o && o.day === S.day) return o.taken ? null : o.q;
+  const rnd = rng(S.day * 977 + hashS(rid) * 131 + (S.qdone || 0) * 7), pick = a => a[Math.floor(rnd() * a.length)], lv = qLvl(S);
+  const tgt = pick(REGIONS.filter(r => r.id !== rid)), types = ['courier', 'fetch', 'salvage', 'survey', 'bounty']; if (S.wrecks.length) types.push('rescue', 'rescue');
+  const q = { id: uid(), type: pick(types), giver: rid, target: tgt.id, prog: 0, stage: 0 };
+  if (q.type === 'courier') q.parcel = pick(['medical crates', 'a sealed letter', 'seed vaults', 'spare reactor coils', 'a music box']);
+  if (q.type === 'fetch') { q.good = pick(['fuel', 'alloy', 'rations', 'tech']); q.n = 2 + Math.floor(rnd() * 2) + Math.floor(lv / 3); q.target = rid; }
+  if (q.type === 'salvage') q.n = 2 + Math.floor(rnd() * 2);
+  if (q.type === 'survey') q.mark = Math.floor(rnd() * 3);
+  if (q.type === 'bounty') { const s = pick(S.streamers); q.sid = s.id; q.sname = s.name; q.target = s.region; }
+  if (q.type === 'rescue') { const w = pick(S.wrecks); q.wid = w.id; q.wname = w.name; q.target = 'w:' + w.id; }
+  const g = region(rid), t = region(q.target) || tgt, dist = Math.hypot(g.x - t.x, g.y - t.y);
+  const base = { courier: 120, fetch: 90, salvage: 140, survey: 110, bounty: 260, rescue: 220 }[q.type];
+  q.coins = Math.round((base + dist * 0.9 + (q.type === 'fetch' ? q.n * 30 : 0)) * (1 + 0.2 * (lv - 1)) / 10) * 10; q.rep = 8 + Math.round(dist / 18) + (q.type === 'bounty' ? 20 : 0);
+  if (rnd() < 0.3) q.bonus = pick(['jammer', 'overclock', 'transponder']);
+  S.qoffers[rid] = { day: S.day, q, taken: false }; return q;
+}
+const islName = id => id === 'market' ? 'Sky Market' : id && id.startsWith('w:') ? 'the wreck site' : (region(id) || {}).name || '?';
+export function questInfo(S, q) {
+  const G = SETTLERS[q.giver], gn = `${G.name} (${region(q.giver).name})`;
+  if (q.type === 'courier') return { title: `Courier: ${q.parcel}`, step: `Deliver ${q.parcel} to ${SETTLERS[q.target].name} on ${islName(q.target)}`, at: q.target };
+  if (q.type === 'fetch') { const have = S.inv[q.good] || 0, gd = GOODS[q.good].name; return have >= q.n ? { title: `Supply run: ${gd}`, step: `Bring ${q.n}× ${gd} to ${gn}`, at: q.giver } : { title: `Supply run: ${gd}`, step: `Buy ${q.n}× ${gd} at the Sky Market (${have}/${q.n})`, at: 'market' }; }
+  if (q.type === 'salvage') return { title: `Salvage: ${islName(q.target)}`, step: `Recover salvage crates on ${islName(q.target)} (${q.prog}/${q.n})`, at: q.target };
+  if (q.type === 'survey') return { title: `Survey: ${MARKS[region(q.target).marks[q.mark]]}`, step: `Walk to the survey beacon at the ${MARKS[region(q.target).marks[q.mark]]} on ${islName(q.target)}`, at: q.target };
+  if (q.type === 'bounty') { const s = S.streamers.find(x => x.id === q.sid); return { title: `Bounty: ${q.sname}`, step: s ? `Raid ${q.sname}'s outpost on ${islName(s.region)} and win` : `${q.sname} has vanished`, at: s ? s.region : null }; }
+  if (q.type === 'rescue') { if (q.stage) return { title: `Rescue: ${q.wname}`, step: `Bring the survivor home to ${gn}`, at: q.giver }; const w = S.wrecks.find(x => x.id === q.wid); return { title: `Rescue: ${q.wname}`, step: w ? `Find the survivor at the ${q.wname} wreck site` : 'The wreck is gone. Abandon this quest.', at: w ? 'w:' + w.id : null }; }
+  return { title: '?', step: '', at: null };
+}
+function payQuest(S, q) {
+  S.coins += q.coins; S.rep += q.rep; S.qdone = (S.qdone || 0) + 1; if (q.bonus) { if (q.bonus === 'transponder') S.heat = Math.max(0, S.heat - 40); else S.boosts[q.bonus] = 1; }
+  S.quests = S.quests.filter(x => x !== q); const m = `Quest complete: ${questInfo(S, q).title} — +${q.coins} coins, +${q.rep} rep${q.bonus ? `, +1 ${BLACK_ITEMS[q.bonus].name}` : ''}`; log(S, m, 'good'); return m;
+}
+export function acceptQuest(S, rid) { const q = questOffer(S, rid); if (!q) return 'No work here today — come back tomorrow'; if (S.quests.length >= 3) return 'Quest log full (3 max) — finish or abandon one'; S.qoffers[rid].taken = true; S.quests.push(q); log(S, `New quest from ${SETTLERS[rid].name}: ${questInfo(S, q).title}`); return null; }
+export function abandonQuest(S, id) { S.quests = S.quests.filter(q => q.id !== id); return null; }
+export const turnIns = (S, rid) => S.quests.filter(q => (q.type === 'courier' && q.target === rid) || (q.type === 'fetch' && q.giver === rid && (S.inv[q.good] || 0) >= q.n) || (q.type === 'rescue' && q.stage === 1 && q.giver === rid));
+export function turnIn(S, id, rid) { const q = turnIns(S, rid).find(x => x.id === id); if (!q) return { err: 'Nothing to hand over' }; if (q.type === 'fetch') S.inv[q.good] -= q.n; return { msg: payQuest(S, q) }; }
+export function questEvent(S, kind, d) {
+  const out = [];
+  S.quests.slice().forEach(q => {
+    if (kind === 'salvage' && q.type === 'salvage' && q.target === d.isl) { q.prog++; if (q.prog >= q.n) out.push(payQuest(S, q)); else out.push(`Salvage quest: ${q.prog}/${q.n} crates`); }
+    if (kind === 'survey' && q.id === d.qid) out.push(payQuest(S, q));
+    if (kind === 'survivor' && q.id === d.qid) { q.stage = 1; out.push(`Survivor aboard! Take them home to ${SETTLERS[q.giver].name}`); log(S, out[out.length - 1]); }
+    if (kind === 'raid' && q.type === 'bounty' && q.sid === d.sid && d.success) out.push(payQuest(S, q));
+  });
+  return out;
+}
+export function collectCache(S, id) { if (S.caches[id]) return null; const n = Object.keys(S.caches).length + 1; S.caches[id] = n; const c = 30 + 5 * n; S.coins += c; S.rep += 3; let m = `Data cache ${n}/${CACHES.length}: +${c} coins. “${cacheLore(n)}”`; if (n === CACHES.length) { S.coins += 1000; S.rep += 100; m += ' — ALL CACHES FOUND: +1000 coins, +100 rep!'; } log(S, m, 'good'); return m; }
