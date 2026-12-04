@@ -1,4 +1,4 @@
-# BLOCKWARS AI — Sky Raiders (v0.5 — merged Claude + ChatGPT builds)
+# AIR RAIDERS (formerly BLOCKWARS AI) (v0.6)
 
 Voxel browser game: one upgradeable **main flying base**, a **small fleet** of specialised flying machines, and **fictional AI streamers** you locate from clues in their livestreams and then raid.
 
@@ -29,6 +29,11 @@ Voxel browser game: one upgradeable **main flying base**, a **small fleet** of s
 7. **Consequences**: loot becomes coins (Vault and Captain bonuses). Damage carries over to the hangar, and Engineers field-repair after raids. Streamers fortify; GrimByte fortifies twice as fast. ByteBandit relocates after being robbed, so new clues are needed. Retaliation strikes damage the base (reduced by Defences). The day advances and loot regenerates.
 8. Guard drones (defence Lv 3+) that patrol, chase and shoot (Rhino can shoot them down); streamers walk a yard routine and run inside on alarm; environment-map reflections; How-to-play card (? button, Esc closes).
 9. Objective tracker (NEXT bar), event feed, radar minimap, damage flash/shake, synth sound effects (toggle), adaptive resolution for Chromebooks, local save.
+
+## v0.6: renamed to Air Raiders, streams → signals
+- Game is now **Air Raiders**. Targets are **rival sky crews** (Rustbucket Crew, Byte Bandits, Grim Syndicate), not streamers. (State keys still use `streamers` internally for save compatibility.)
+- **Signals tab**: intercept a crew's radio, then tune the dial on an oscilloscope until the waveform locks. Holding the lock decodes a landmark clue; the chatter also contains hints. Byte Bandits drift frequency; Grim Syndicate's window is narrow. The Scout crew role and Nav upgrade widen it.
+- **Map**: tap the 4 relay stations to take noisy compass bearings (Nav upgrade reduces the noise); the bearing lines cross over the base. To pin a region you need 3 pieces of evidence (decoded clues + bearings). The Byte Bandits relocate after a raid, so their trace resets.
 
 ## v0.5: custom ships, interiors, controls
 - **Mothership** (the crew's HQ) is a custom-built airship, not an island: pick a hull design (Sky Cruiser +10% fleet speed, Carrier +1 launch slot, Fortress +50 hull), hull paint and trim colour. Upgrades are built onto its deck.

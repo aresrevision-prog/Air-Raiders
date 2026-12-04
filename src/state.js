@@ -41,7 +41,7 @@ export const UPGRADES = {
   workshop: { name: 'Workshop', desc: l => `−${15 * l}% repairs · craft level cap ${l + 1}` },
   quarters: { name: 'Crew Quarters', desc: l => `Crew capacity ${2 + l}` },
   vault: { name: 'Vault', desc: l => `+${10 * l}% loot value` },
-  nav: { name: 'Nav & Comms', desc: l => l >= 2 ? 'Candidate regions highlighted · streamer alert intel' : 'Region clue-match counts on the map' },
+  nav: { name: 'Nav & Comms', desc: l => l >= 2 ? 'Candidate regions highlighted · target alert intel · steadier bearings' : 'Region clue-match counts · bearing accuracy +' },
 };
 export const UPG_COST = [0, 150, 350, 700];
 export const UPG_MAX = 3;
@@ -157,9 +157,9 @@ export function newState() {
     ],
     offers: [recruitOffer(), recruitOffer()],
     streamers: [
-      { id: 'pete', name: 'Pixel Pete', pers: 'Careless & chatty — mentions landmarks on stream', diff: 'Easy', region: 'red', def: 1, crates: 3, maxCrates: 4, value: 110, color: 0xffa940, clues: [], located: false, alert: 0 },
-      { id: 'bandit', name: 'ByteBandit', pers: 'Clever & mobile — hides valuables, relocates after raids', diff: 'Medium', region: 'isles', def: 2, crates: 4, maxCrates: 5, value: 160, color: 0x3fe0c0, clues: [], located: false, alert: 0 },
-      { id: 'grim', name: 'GrimByte', pers: 'Cautious & defensive — reveals little, fortifies fast', diff: 'Hard', region: 'ash', def: 3, crates: 5, maxCrates: 6, value: 240, color: 0x9a7bff, clues: [], located: false, alert: 0 },
+      { id: 'pete', name: 'Rustbucket Crew', pers: 'Loud, sloppy radio — strong signal that leaks landmarks', bearings: [], diff: 'Easy', region: 'red', def: 1, crates: 3, maxCrates: 4, value: 110, color: 0xffa940, clues: [], located: false, alert: 0 },
+      { id: 'bandit', name: 'Byte Bandits', pers: 'Frequency-hoppers — drifting signal, hide loot, relocate after raids', bearings: [], diff: 'Medium', region: 'isles', def: 2, crates: 4, maxCrates: 5, value: 160, color: 0x3fe0c0, clues: [], located: false, alert: 0 },
+      { id: 'grim', name: 'Grim Syndicate', pers: 'Encrypted, weak signal — hard to trace, fortifies fast', bearings: [], diff: 'Hard', region: 'ash', def: 3, crates: 5, maxCrates: 6, value: 240, color: 0x9a7bff, clues: [], located: false, alert: 0 },
     ],
     feed: [], shield: 50, scrap: 48, mship: { hull: 'cruiser', paint: 0x6a7a90, trim: 0xffd24a }, decor: Object.fromEntries(Object.keys(ROOMS).map(k => [k, [null, null, null]])),
     contracts: CONTRACTS.map(c => ({ id: c.id, done: false })),
@@ -170,7 +170,8 @@ export const CONTRACTS = [
   { id: 'outpost', name: 'The Lost Outpost', desc: 'A signal is coming from a drifting platform beyond the cloud shelf. Scout the structure and salvage what you can.', region: 'ash', def: 1, crates: 3, coins: 200, color: 0x7aa0c8 },
   { id: 'convoy', name: 'Derelict Convoy', desc: 'A wrecked cargo convoy is snagged on a storm island. Its guard drones still work.', region: 'mist', def: 3, crates: 5, coins: 420, color: 0xc89a5a },
 ];
-export function migrate(S) { if (!S.mship) S.mship = { hull: 'cruiser', paint: 0x6a7a90, trim: 0xffd24a }; S.fleet.forEach(withParts); if (!S.decor) S.decor = Object.fromEntries(Object.keys(ROOMS).map(k => [k, [null, null, null]])); if (S.shield == null) S.shield = 50; if (S.scrap == null) S.scrap = 48; if (!S.contracts) S.contracts = CONTRACTS.map(c => ({ id: c.id, done: false })); return S; }
+export function migrate(S) { const NM = { pete: ['Rustbucket Crew', 'Loud, sloppy radio — strong signal that leaks landmarks'], bandit: ['Byte Bandits', 'Frequency-hoppers — drifting signal, hide loot, relocate after raids'], grim: ['Grim Syndicate', 'Encrypted, weak signal — hard to trace, fortifies fast'] };
+  S.streamers.forEach(x => { if (NM[x.id]) [x.name, x.pers] = NM[x.id]; if (!x.bearings) x.bearings = []; }); if (!S.mship) S.mship = { hull: 'cruiser', paint: 0x6a7a90, trim: 0xffd24a }; S.fleet.forEach(withParts); if (!S.decor) S.decor = Object.fromEntries(Object.keys(ROOMS).map(k => [k, [null, null, null]])); if (S.shield == null) S.shield = 50; if (S.scrap == null) S.scrap = 48; if (!S.contracts) S.contracts = CONTRACTS.map(c => ({ id: c.id, done: false })); return S; }
 export const shieldMax = S => 50 + 25 * S.upg.defences;
 export const craftUpScrap = c => 10 * c.lvl;
 export function contractTarget(S, id) { const c = CONTRACTS.find(x => x.id === id), st = S.contracts.find(x => x.id === id); return st && !st.done ? { ...c, contract: true, value: 0, name: c.name } : null; }
@@ -251,16 +252,31 @@ export function assign(S, crewId, craftId) {
 export function recordClue(S, sid, mark) {
   const s = S.streamers.find(x => x.id === sid);
   if (s.clues.includes(mark)) return false;
-  s.clues.push(mark); log(S, `Clue recorded from ${s.name}'s stream: ${MARKS[mark]}`); return true;
+  s.clues.push(mark); log(S, `Decoded from ${s.name}'s signal: ${MARKS[mark]}`); return true;
+}
+// ---------- signal tracing: scan stations on the map edge give compass bearings ----------
+export const STATIONS = [{ id: 'n', name: 'North relay', x: 170, y: 8 }, { id: 'w', name: 'West relay', x: 8, y: 125 }, { id: 'e', name: 'East relay', x: 332, y: 125 }, { id: 's', name: 'South relay', x: 170, y: 244 }];
+export function takeBearing(S, sid, stid) {
+  const s = S.streamers.find(x => x.id === sid); s.bearings = s.bearings || [];
+  if (s.located) return 'Already located';
+  if (s.bearings.some(b => b.st === stid)) return 'Bearing already taken from this relay';
+  const st = STATIONS.find(x => x.id === stid), r = region(s.region);
+  const noise = { Easy: 0.06, Medium: 0.13, Hard: 0.22 }[s.diff] * (1 - 0.22 * (S.upg.nav - 1));
+  s.bearings.push({ st: stid, ang: Math.atan2(r.y - st.y, r.x - st.x) + (Math.random() * 2 - 1) * noise });
+  log(S, `${st.name} took a bearing on ${s.name}'s signal`); return null;
+}
+export function decodeClue(S, sid) {
+  const s = S.streamers.find(x => x.id === sid), left = region(s.region).marks.filter(m => !s.clues.includes(m));
+  if (!left.length) return null; const m = left[Math.floor(Math.random() * left.length)]; recordClue(S, sid, m); return m;
 }
 export const candidates = s => REGIONS.filter(r => s.clues.every(c => r.marks.includes(c)));
 export function pinRegion(S, sid, rid) {
   const s = S.streamers.find(x => x.id === sid);
   if (s.located) return 'Already located';
-  if (s.clues.length < 2) return 'Record at least 2 clues first';
+  if (s.clues.length + (s.bearings || []).length < 3) return 'Need 3 pieces of evidence: decoded clues + bearings';
   if (s.region === rid) { s.located = true; log(S, `TARGET LOCATED: ${s.name} is in ${region(rid).name}!`, 'good'); return null; }
   s.alert = Math.min(3, s.alert + 1); log(S, `Scout flyover of ${region(rid).name} found nothing. ${s.name} grows suspicious.`, 'bad');
-  return 'Wrong region — streamer alert increased';
+  return 'Wrong region — target alert increased';
 }
 
 // ---------- raid modifiers ----------
@@ -298,12 +314,12 @@ export function resolveRaid(S, sid, res) {
   else if (res.success) { lines.push('Fleet returned with no loot'); log(S, `Fleet returned from ${s.name}'s base empty-handed`); }
   else { S.rep = Math.max(0, S.rep - 5); lines.push(res.crates ? `Salvaged ${res.crates} crate(s): +${value} coins` : 'No loot recovered'); log(S, `Raid on ${s.name} failed: ${res.reason}`, 'bad'); }
   const downed = res.crafts.filter(r => r.hp <= 0).length; if (downed) lines.push(`${downed} craft downed — towed home, needs repair`);
-  // streamer reactions (simulated behaviour)
+  // rival crew reactions (simulated behaviour)
   s.def = Math.min(5, s.def + (s.id === 'grim' ? 2 : 1)); s.alert = Math.min(3, s.alert + 1);
   log(S, `${s.name} reacts: defences strengthened to level ${s.def}`, 'warn');
   if (s.id === 'bandit' && res.crates) {
     const opts = REGIONS.filter(r => r.id !== s.region); s.region = opts[Math.floor(Math.random() * opts.length)].id;
-    s.located = false; s.clues = []; log(S, 'ByteBandit packed up and relocated! New clues needed.', 'warn'); lines.push('ByteBandit relocated — investigate again');
+    s.located = false; s.clues = []; s.bearings = []; log(S, 'The Byte Bandits relocated! Their signal moved — trace it again.', 'warn'); lines.push('Byte Bandits relocated — trace their signal again');
   }
   if (res.crates && Math.random() < 0.35) {
     let dmg = Math.round(28 * (1 - 0.3 * S.upg.defences)); const absorbed = Math.min(S.shield, dmg); S.shield -= absorbed; dmg -= absorbed;

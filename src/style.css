@@ -84,3 +84,8 @@ select{background:#0f1725;color:var(--txt);border:1px solid var(--line);border-r
 .swatch{width:30px;height:30px;border-radius:50%;padding:0;border:2px solid #0006}.swatch.sel{border-color:#fff;box-shadow:0 0 0 2px var(--acc)}
 .prompt{color:#13200d;background:var(--acc);padding:3px 8px;border-radius:6px;white-space:nowrap}
 .tbtns{max-height:70vh;flex-wrap:wrap}.tbtns button{height:52px}
+#streamUI .sigbox{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:min(680px,94%);max-height:94%;overflow:auto;background:#050b12ee;border:1px solid #1f5a3a;border-radius:14px;padding:16px;display:flex;flex-direction:column;gap:10px;box-shadow:0 0 40px #3aff8a22}
+#scope{width:100%;height:auto;border-radius:8px;border:1px solid #1f5a3a}#tuner{flex:1;accent-color:#9ef06c}#freq{font-family:monospace;color:#9ef06c;min-width:44px}
+.frag{font-family:monospace;color:#9ef06c;background:#04110a;border:1px dashed #2f6a3e;padding:8px 10px;border-radius:6px}.leave2{margin-left:auto}
+#chatter{font-size:12px;display:flex;flex-direction:column;gap:3px;color:#c8d8c8}#chatter b{color:var(--gold)}.chead{font-size:10px;color:var(--dim);text-transform:uppercase;letter-spacing:1px}
+.sigbars{display:inline-flex;align-items:flex-end;gap:2px;height:18px}.sigbars i{width:4px;background:#2a3a52}.sigbars i.on{background:var(--acc)}

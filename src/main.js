@@ -10,7 +10,7 @@ const $ = s => document.querySelector(s);
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
 // ---------------- state ----------------
-let S = (() => { try { const s = JSON.parse(localStorage.getItem(KEY)); if (s && s.v === 2) return R.migrate(s); } catch (e) { /* ignore */ } const n = R.newState(); R.log(n, 'Welcome aboard, Captain. Watch streams, find a target, then launch your fleet.', 'good'); return n; })();
+let S = (() => { try { const s = JSON.parse(localStorage.getItem(KEY)); if (s && s.v === 2) return R.migrate(s); } catch (e) { /* ignore */ } const n = R.newState(); R.log(n, 'Welcome aboard, Captain. Intercept a signal, trace it, then launch your fleet.', 'good'); return n; })();
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { /* storage unavailable */ } };
 let tab = 'base', mode = 'base';
 const plan = { target: null, crafts: [], approach: 'stealth' };
@@ -19,9 +19,9 @@ let mapSel = S.streamers[0].id;
 // ---------------- DOM ----------------
 $('#app').innerHTML = `
 <header class="top">
-  <div class="brand"><div class="mark">B</div><div><h1>BLOCKWARS AI</h1><small>SKY RAIDERS · SEASON 01</small></div></div>
+  <div class="brand"><div class="mark">A</div><div><h1>AIR RAIDERS</h1><small>SIGNAL HUNTERS · SEASON 01</small></div></div>
   <div class="stats" id="stats"></div>
-  <div class="tags"><span class="tag">Local save</span><span class="tag">AI streamers simulated</span><button id="snd" class="ghost"></button><button id="help" class="ghost">?</button><button id="reset" class="ghost">Reset</button></div>
+  <div class="tags"><span class="tag">Local save</span><span class="tag">Signals simulated</span><button id="snd" class="ghost"></button><button id="help" class="ghost">?</button><button id="reset" class="ghost">Reset</button></div>
 </header>
 <div id="view">
   <canvas id="c"></canvas>
@@ -82,73 +82,60 @@ function rebuildBase(force) {
 }
 rebuildBase(true);
 
-// ---------------- streams ----------------
-const streams = {}; // sid -> {region, scene, cam, clickables, sparks, avatar}
-const ACTIVITIES = { pete: ['Building a fence', 'Feeding chickens', 'Speed-mining', 'Decorating'], bandit: ['Counting loot', 'Reorganising chests', 'Crafting gadgets'], grim: ['Patrolling walls', 'Testing traps', 'Reinforcing gates'] };
+// ---------------- signals (intercept, tune, decode) ----------------
+let sig = null, chatTimer = 0;
 const hashN = s => [...s].reduce((a, c) => a + c.charCodeAt(0), 0) % 97;
-function stream(s) {
-  let st = streams[s.id];
-  if (st && st.region === s.region) return st;
-  const reg = R.region(s.region);
-  const fog = { Easy: [45, 150], Medium: [26, 100], Hard: [14, 62] }[s.diff];
-  const warm = reg.id === 'ash', cold = reg.id === 'frost';
-  const scene = V.makeWorld({ fogNear: fog[0], fogFar: fog[1], shadow: 32, seaY: 0.3, top: warm ? 0x5a4a52 : cold ? 0x8ab8e8 : 0x3f86d8, bottom: warm ? 0xb09080 : cold ? 0xe8f0fa : 0xcbe6ff });
-  withEnv(scene); const isl = V.island(24, V.PALETTES[reg.id], hashN(s.id + reg.id), true); scene.add(isl);
-  const clickables = [], sparks = [];
-  reg.marks.forEach((k, i) => {
-    const a = i / 3 * Math.PI * 2 + 0.5, x = Math.cos(a) * 14, z = Math.sin(a) * 14;
-    const L = V.landmark(k); L.position.set(x, isl.userData.heightAt(x, z), z); L.rotation.y = -a - Math.PI / 2; scene.add(L); clickables.push(L);
-    const sp = V.box(scene, 0.5, 0.5, 0.5, x, L.position.y + 15, z, 0xfff6a0, { emissive: 0xffe040, emissiveIntensity: 3, noTex: true }); sparks.push(sp);
-  });
-  for (let i = 0; i < 4; i++) { const a = i / 4 * Math.PI * 2 + 1.3, x = Math.cos(a) * 9, z = Math.sin(a) * 9; const d = V.decoy(i); d.position.set(x, isl.userData.heightAt(x, z), z); scene.add(d); clickables.push(d); }
-  const avatar = V.blockPerson(s.color); avatar.position.set(0, isl.userData.heightAt(0, 0), 2); scene.add(avatar);
-  const hut = V.streamerHouse(s.color, 0); hut.scale.setScalar(0.6); hut.position.set(-1, isl.userData.heightAt(-1, -4), -4); scene.add(hut);
-  const cam = new THREE.PerspectiveCamera(55, 1, 0.5, 1200);
-  st = streams[s.id] = { region: s.region, scene, cam, clickables, sparks, avatar, isl, thumb: null };
-  return st;
+function chatter(s) {
+  const mk = R.region(s.region).marks.map(k => M[k].toLowerCase());
+  const vibe = { frost: 'ice on the antenna again', mist: 'fog so thick I can hear the water', red: 'smells like hay out here', isles: 'sea spray in the mic', ash: 'heat haze is wrecking the signal', glim: 'everything glows at night here' }[s.region];
+  const L = { pete: [`…the ${mk[1]} is drowning out the radio again…`, `meet at the ${mk[2]} after the run`, `who left crates by the ${mk[0]}?`, 'loot count is UP lads', 'relax, nobody is tracking us'],
+    bandit: ['switching frequency in 3… 2…', vibe, 'move the good stuff to the back room', 'keep it short, they could be listening'],
+    grim: ['[ENCRYPTED]', 'channel discipline.', '[ENCRYPTED BURST]', 'walls first. always.', vibe] }[s.id];
+  return L[Math.floor(Math.random() * L.length)];
 }
-function placeStreamCam(st, s, t) {
-  const hard = s.diff === 'Hard', r = hard ? 21 : s.diff === 'Medium' ? 28 : 34, a = t * (hard ? 0.16 : 0.11);
-  st.cam.position.set(Math.cos(a) * r, hard ? 7 : 11, Math.sin(a) * r); st.cam.lookAt(0, 3.5, 0);
+const tol = s => ({ Easy: 7, Medium: 4.5, Hard: 3 }[s.diff]) * (S.crew.some(m => m.role === 'scout') ? 1.3 : 1) * (1 + 0.15 * (S.upg.nav - 1));
+function tune(sid) {
+  const s = S.streamers.find(x => x.id === sid);
+  sig = { s, target: 15 + Math.random() * 70, f: 50, lock: 0, t: 0, chat: [chatter(s), chatter(s)], frag: null };
+  setMode('signal'); renderSignalUI();
 }
-function thumb(s) {
-  const st = stream(s); if (st.thumb) return st.thumb;
-  const w = canvas.width, h = canvas.height; if (!w || !h) return '';
-  st.cam.aspect = w / h; st.cam.updateProjectionMatrix(); placeStreamCam(st, s, 2 + hashN(s.id)); st.sparks.forEach(x => x.visible = false);
-  renderer.render(st.scene, st.cam);
-  const c2 = document.createElement('canvas'); c2.width = 320; c2.height = 180; const g = c2.getContext('2d');
-  const sw = Math.min(w, h * 16 / 9), sh = sw * 9 / 16; g.drawImage(canvas, (w - sw) / 2, (h - sh) / 2, sw, sh, 0, 0, 320, 180);
-  st.thumb = c2.toDataURL('image/jpeg', 0.78); return st.thumb;
-}
-let watching = null, chatTimer = 0;
-const VIEWERS = ['blockfan22', 'xX_sky_Xx', 'moss_moth', 'pingu7', 'craftylad', 'nova_b', 'gg_owl', 'lumen99'];
-function chatLine(s) {
-  const reg = R.region(s.region), mk = reg.marks.map(k => M[k].toLowerCase()), r = Math.random();
-  const vibe = { frost: "it's freezing up here", mist: 'so misty today', red: 'smells like hay out here', isles: 'love the sea breeze', ash: 'way too hot here', glim: 'everything glows at night here' }[reg.id];
-  if (r < 0.45) {
-    const lines = { pete: [`can't hear chat over the ${mk[1]} lol`, `going fishing by the ${mk[2]} later`, `rate the base — ${mk[0]} for scale`, 'chat be honest is my base cute', 'nobody raid me pls 🙏'],
-      bandit: ['nobody will EVER find this place 😎', vibe, 'moving the good stuff around again, don\'t ask', 'clue hunters are coping'],
-      grim: ['location questions = ban.', 'stream delay is ON.', '...', 'walls first. always.'] }[s.id];
-    return { who: s.name, txt: lines[Math.floor(Math.random() * lines.length)], host: true };
-  }
-  const allM = Object.values(M), fake = allM[Math.floor(Math.random() * allM.length)].toLowerCase();
-  const lines = ['where is this??', 'W base', `is that a ${fake}?? 👀`, 'raid incoming lol', 'first', 'the view tho', `I see a ${mk[Math.floor(Math.random() * 3)]} I think`];
-  return { who: VIEWERS[Math.floor(Math.random() * VIEWERS.length)], txt: lines[Math.floor(Math.random() * lines.length)] };
-}
-function watch(sid) {
-  const s = S.streamers.find(x => x.id === sid); watching = { s, st: stream(s), act: ACTIVITIES[s.id][Math.floor(Math.random() * 3)], chat: [] };
-  const scout = S.crew.some(m => m.role === 'scout'); watching.st.sparks.forEach(x => x.visible = scout);
-  for (let i = 0; i < 4; i++) watching.chat.push(chatLine(s));
-  setMode('stream'); renderStreamUI();
-}
-function renderStreamUI() {
-  if (!watching) return; const { s, act, chat } = watching;
+function renderSignalUI() {
+  if (!sig) return; const { s } = sig, left = R.region(s.region).marks.length - s.clues.length;
   $('#streamUI').innerHTML = `
-    <div class="live"><span class="rec">● LIVE</span><b>${esc(s.name)}</b><span>${esc(act)}</span><span class="sim">SIMULATED STREAM</span></div>
-    <button class="leave" data-a="leave">✕ Leave stream</button>
-    <div class="chat"><div class="chead">Stream chat <i>(simulated)</i></div>${chat.slice(-7).map(c => `<div class="${c.host ? 'host' : ''}"><b>${esc(c.who)}</b> ${esc(c.txt)}</div>`).join('')}</div>
-    <div class="cluebar"><span>Click distinctive landmarks in the background to record clues${S.crew.some(m => m.role === 'scout') ? ' · your Scout marks points of interest ✦' : ''}</span>
-    <div class="chips">${s.clues.length ? s.clues.map(c => `<span class="chip">✓ ${M[c]}</span>`).join('') : '<span class="chip dim">No clues yet</span>'}</div></div>`;
+    <div class="sigbox"><div class="row"><span class="rec">● INTERCEPT</span><b>${esc(s.name)}</b><span class="sim">SIMULATED SIGNAL</span><button class="leave2" data-a="leave">✕ Close</button></div>
+    <canvas id="scope" width="640" height="190"></canvas>
+    <div class="row"><span class="dim">FREQ</span><input id="tuner" type="range" min="0" max="100" step="0.1" value="${sig.f}"><b id="freq">${sig.f.toFixed(1)}</b></div>
+    <div class="row"><span class="dim">LOCK</span><div class="bar" style="flex:1"><i id="lock" style="width:0%"></i></div></div>
+    <p class="dim">Tune the dial (drag, or A/D · ←/→) until the waveform is clean, then hold it there to decode a clue.${s.id === 'bandit' ? ' This crew hops frequency — keep chasing it.' : ''}${S.crew.some(m => m.role === 'scout') ? ' Your Scout widens the lock window.' : ''}</p>
+    ${sig.frag ? `<div class="frag">${esc(sig.frag)}</div>` : ''}
+    <div class="chips">${s.clues.length ? s.clues.map(c => `<span class="chip">✓ ${M[c]}</span>`).join('') : '<span class="chip dim">Nothing decoded yet</span>'}${left ? '' : '<span class="chip">All clues decoded</span>'}</div>
+    <div class="chead">Chatter</div><div id="chatter"></div></div>`;
+  const tu = $('#tuner'); tu.oninput = () => { sig.f = +tu.value; };
+  renderChatter();
+}
+function renderChatter() { const c = $('#chatter'); if (c && sig) c.innerHTML = sig.chat.slice(-4).map(t => `<div><b>${esc(sig.s.name)}:</b> ${esc(t)}</div>`).join(''); }
+function updSignal(dt) {
+  const g = sig; if (!g) return; g.t += dt;
+  const kx = (keys.KeyD || keys.ArrowRight ? 1 : 0) - (keys.KeyA || keys.ArrowLeft ? 1 : 0); if (kx) { g.f = THREE.MathUtils.clamp(g.f + kx * dt * 14, 0, 100); const tu = $('#tuner'); if (tu) tu.value = g.f; }
+  if (g.s.id === 'bandit') g.target = THREE.MathUtils.clamp(g.target + Math.sin(g.t * 0.6) * dt * 3.5, 5, 95);
+  const d = Math.abs(g.f - g.target), clarity = Math.max(0, 1 - d / 22), ok = d < tol(g.s);
+  g.lock = ok ? g.lock + dt / 1.6 : Math.max(0, g.lock - dt * 0.8);
+  const fr = $('#freq'); if (fr) fr.textContent = g.f.toFixed(1); const lk = $('#lock'); if (lk) lk.style.width = Math.min(100, g.lock * 100) + '%';
+  const cv = $('#scope'); if (cv) {
+    const c = cv.getContext('2d'), W = cv.width, H = cv.height; c.fillStyle = '#04110a'; c.fillRect(0, 0, W, H);
+    c.strokeStyle = '#0f3a22'; c.lineWidth = 1; for (let x = 0; x < W; x += 40) { c.beginPath(); c.moveTo(x, 0); c.lineTo(x, H); c.stroke(); } for (let y = 0; y < H; y += 38) { c.beginPath(); c.moveTo(0, y); c.lineTo(W, y); c.stroke(); }
+    c.strokeStyle = ok ? '#9ef06c' : '#3aff8a'; c.lineWidth = 2; c.shadowColor = '#3aff8a'; c.shadowBlur = 8; c.beginPath();
+    const amp = H * 0.32 * ({ Easy: 1, Medium: 0.8, Hard: 0.6 }[g.s.diff]);
+    for (let x = 0; x < W; x++) { const y = H / 2 + Math.sin(x * 0.06 + g.t * 7) * amp * clarity + Math.sin(x * 0.17 - g.t * 3) * amp * 0.25 * clarity + (Math.random() - 0.5) * H * 0.7 * (1 - clarity); x ? c.lineTo(x, y) : c.moveTo(x, y); }
+    c.stroke(); c.shadowBlur = 0; c.fillStyle = '#9ef06c'; c.font = '12px monospace'; c.fillText(`SIGNAL ${Math.round(clarity * 100)}%`, 10, 18);
+  }
+  if (g.lock >= 1) {
+    g.lock = 0; g.target = 10 + Math.random() * 80;
+    const m = R.decodeClue(S, g.s.id);
+    if (m) { g.frag = `…kssh… ${M[m].toUpperCase()} …static…`; toast(`Decoded: ${M[m]}`); sfx('clue'); } else { g.frag = 'Signal fully decoded. Take bearings from the relays on the Map.'; toast('Fully decoded — go to the Map'); }
+    save(); renderSignalUI(); renderUI();
+  }
+  chatTimer += dt; if (chatTimer > 3) { chatTimer = 0; g.chat.push(chatter(g.s)); renderChatter(); }
 }
 
 // ---------------- raid ----------------
@@ -381,15 +368,15 @@ function updHelm(dt) {
 // ---------------- modes ----------------
 function setMode(m) {
   mode = m; controls.enabled = m === 'base'; icontrols.enabled = m === 'interior' || m === 'build'; if (icontrols.enabled) { rebuildInner(true); icam.position.set(0, 7, 15); icontrols.target.set(0, 2, 0); } if (m === 'raid') $('#modal').className = 'hide';
-  $('#streamUI').className = m === 'stream' ? '' : 'hide'; $('#raidUI').className = m === 'raid' || m === 'helm' ? '' : 'hide';
+  $('#streamUI').className = m === 'signal' ? '' : 'hide'; $('#raidUI').className = m === 'raid' || m === 'helm' ? '' : 'hide';
   $('#panel').classList.toggle('dimmed', m === 'raid' || m === 'helm'); $('#feed').classList.toggle('hide', m !== 'base');
   if (m !== 'raid' && raid) { raid.scene.traverse(o => o.isInstancedMesh && o.dispose()); raid = null; }
   resize();
 }
-const cur = () => (mode === 'interior' || mode === 'build') && inner ? { scene: inner, cam: icam } : mode === 'stream' ? { scene: watching.st.scene, cam: watching.st.cam } : mode === 'raid' ? { scene: raid.scene, cam: raid.cam } : base;
+const cur = () => (mode === 'interior' || mode === 'build') && inner ? { scene: inner, cam: icam } : mode === 'raid' ? { scene: raid.scene, cam: raid.cam } : base;
 
 // ---------------- UI panel ----------------
-const TABS = [['base', 'Base'], ['inside', 'Inside'], ['hangar', 'Hangar'], ['streams', 'Streams'], ['map', 'Map'], ['crew', 'Crew'], ['raid', 'Raid']];
+const TABS = [['base', 'Base'], ['inside', 'Inside'], ['hangar', 'Hangar'], ['signals', 'Signals'], ['map', 'Map'], ['crew', 'Crew'], ['raid', 'Raid']];
 const pips = (l, m = 3) => `<span class="pips">${Array.from({ length: m }, (_, i) => `<i class="${i < l ? 'on' : ''}"></i>`).join('')}</span>`;
 const hpBar = (v, m) => `<div class="bar sm"><i style="width:${Math.max(0, v / m * 100)}%;background:${v / m > 0.5 ? '#9ef06c' : v / m > 0.25 ? '#f2c24b' : '#ff6a4d'}"></i></div>`;
 const craftOwner = id => S.crew.filter(m => m.craft === id).map(m => m.name).join(', ');
@@ -397,11 +384,12 @@ const craftOwner = id => S.crew.filter(m => m.craft === id).map(m => m.name).joi
 function objective() {
   const loc = S.streamers.filter(s => s.located), best = S.streamers.reduce((a, s) => s.clues.length > a.clues.length ? s : a);
   if (S.fleet.some(f => f.hp <= 0)) return ['Repair your downed craft in the Hangar', 'hangar'];
-  if (!loc.length && best.clues.length < 2) return [`Watch a stream and click ${2 - best.clues.length} more landmark${best.clues.length ? '' : 's'}`, 'streams'];
-  if (!loc.length) return [`Pin ${best.name}'s region on the Map`, 'map'];
+  if (!loc.length && !best.clues.length) return ['Tune in to a signal and decode a clue', 'signals'];
+  if (!loc.length && best.clues.length + (best.bearings || []).length < 3) return [`Take bearings on ${best.name} from the Map relays`, 'map'];
+  if (!loc.length) return [`Pin ${best.name}'s base where the bearings cross`, 'map'];
   if (!S.raids) return ['Plan a raid and launch your fleet', 'raid'];
   if (S.coins >= 150) return ['Spend loot: upgrade the base, fleet or crew', 'base'];
-  return ['Locate a bigger target and raid again', 'streams'];
+  return ['Trace a tougher signal and raid again', 'signals'];
 }
 function tabInside() {
   const r = R.ROOMS[room], l = S.upg[r.upg], dec = S.decor[room];
@@ -434,7 +422,7 @@ function tabBase() {
     <small>Hull paint</small><div class="chips">${R.MS_PAINTS.map(p => `<button class="swatch ${p === ms.paint ? 'sel' : ''}" data-a="ms" data-x="paint:${p}" style="background:#${p.toString(16).padStart(6, '0')}"></button>`).join('')}</div>
     <small>Trim &amp; lights</small><div class="chips">${R.MS_TRIMS.map(p => `<button class="swatch ${p === ms.trim ? 'sel' : ''}" data-a="ms" data-x="trim:${p}" style="background:#${p.toString(16).padStart(6, '0')}"></button>`).join('')}</div></div>
   <div class="kv"><span>Day ${S.day}</span><button data-a="rest">Rest a day ⏭</button></div>
-  <p class="dim">Resting recharges the shield, lets streamers restock loot and your engineers patch up the fleet (+${10 + 5 * S.upg.workshop} hull per craft).</p>
+  <p class="dim">Resting recharges the shield, lets rival crews restock loot and your engineers patch up the fleet (+${10 + 5 * S.upg.workshop} hull per craft).</p>
   <div class="kv"><span>Base tier</span><b>${tier} / 24</b></div>
   <div class="kv"><span>Hull</span><b>${S.baseHp} / ${R.baseMax(S)}</b></div>${hpBar(S.baseHp, R.baseMax(S))}
   ${S.baseHp < 40 ? '<p class="warn">Hull critical: one fewer launch slot until repaired.</p>' : ''}
@@ -462,23 +450,25 @@ function tabHangar() {
   <h3>Shipyard</h3>${Object.entries(CT).filter(([k]) => !owned.has(k)).map(([k, t]) => `<div class="card craft" style="--c:#${t.color.toString(16).padStart(6, '0')}"><div class="row"><b>${t.name}</b><span class="role">${t.role}</span></div><small>${t.desc} · Hull ${t.hp} · Cargo ${t.cargo}</small>
     <button data-a="buyCraft" data-x="${k}" ${S.coins < t.cost || S.fleet.length >= R.maxOwned(S) ? 'disabled' : ''}>${S.fleet.length >= R.maxOwned(S) ? 'Hangar full' : `Build · ${t.cost}🪙`}</button></div>`).join('') || '<p class="dim">Every craft type owned.</p>'}`;
 }
-function tabStreams() {
-  return `<h2>Live Streams</h2><p class="dim">Fictional AI streamers broadcast from their bases. Study the backgrounds for landmarks.</p>
-  ${S.streamers.map(s => `<div class="card stream"><div class="thumb" style="background-image:url(${thumb(s)})"><span class="rec">● LIVE</span><span class="sim">SIM</span></div>
-    <div class="row"><b>${esc(s.name)}</b><span class="role">${s.diff}</span>${s.located ? '<span class="ok">LOCATED</span>' : ''}</div>
-    <small>${esc(s.pers)}</small><small>Clues: ${s.clues.length ? s.clues.map(c => M[c]).join(', ') : 'none'}</small>
-    <button class="primary" data-a="watch" data-x="${s.id}">▶ Watch stream</button></div>`).join('')}`;
+function tabSignals() {
+  const bars = d => ({ Easy: 4, Medium: 3, Hard: 1 }[d]);
+  return `<h2>Intercepted Signals</h2><p class="dim">Rival sky crews are broadcasting. Tune in to decode landmark clues, then trace them on the Map.</p>
+  ${S.streamers.map(s => `<div class="card"><div class="row"><b>📡 ${esc(s.name)}</b><span class="sigbars">${[1, 2, 3, 4].map(i => `<i class="${i <= bars(s.diff) ? 'on' : ''}" style="height:${i * 4 + 2}px"></i>`).join('')}</span><span class="role">${s.diff}</span>${s.located ? '<span class="ok">LOCATED</span>' : ''}</div>
+    <small>${esc(s.pers)}</small><small>Decoded: ${s.clues.length ? s.clues.map(c => M[c]).join(', ') : 'nothing yet'} · Bearings: ${(s.bearings || []).length}</small>
+    <div class="row"><button class="primary" data-a="tune" data-x="${s.id}">📡 Tune in</button><button data-a="mapSel" data-x="${s.id}">Trace on Map</button></div></div>`).join('')}`;
 }
 function tabMap() {
   const s = S.streamers.find(x => x.id === mapSel), cand = R.candidates(s), nav2 = S.upg.nav >= 2;
   return `<h2>Investigation Map</h2>
   <div class="chips">${S.streamers.map(x => `<button class="chipbtn ${x.id === mapSel ? 'sel' : ''}" data-a="mapSel" data-x="${x.id}">${esc(x.name)}${x.located ? ' ✓' : ''}</button>`).join('')}</div>
-  <p class="dim">Clues for ${esc(s.name)}: ${s.clues.length ? s.clues.map(c => `<b>${M[c]}</b>`).join(', ') : 'none — watch their stream'}</p>
+  <p class="dim">Decoded clues for ${esc(s.name)}: ${s.clues.length ? s.clues.map(c => `<b>${M[c]}</b>`).join(', ') : 'none — tune in on the Signals tab'} · Bearings: ${(s.bearings || []).length}/4</p>
   <svg viewBox="0 0 340 250" class="map"><rect width="340" height="250" rx="12" fill="#1d4a6a"/>
   ${R.REGIONS.map(g => { const match = s.clues.filter(c => g.marks.includes(c)).length, isC = s.clues.length && cand.includes(g), pinned = s.located && s.region === g.id;
     return `<g class="reg" data-a="pin" data-x="${g.id}"><path d="${blob(g)}" fill="${g.color}" stroke="${pinned ? '#ff5a4a' : nav2 && isC ? '#ffe04a' : '#0d2a3a'}" stroke-width="${pinned || (nav2 && isC) ? 3 : 1.5}" opacity="${s.clues.length && !match ? 0.55 : 1}"/>
-    <text x="${g.x}" y="${g.y - 6}" text-anchor="middle" class="rn">${g.name}</text><text x="${g.x}" y="${g.y + 9}" text-anchor="middle" class="rm">${s.clues.length ? `${match}/${s.clues.length} clues match` : ''}</text>${pinned ? `<text x="${g.x}" y="${g.y + 24}" text-anchor="middle" class="pin">📍 TARGET</text>` : ''}</g>`; }).join('')}</svg>
-  <p class="dim">${s.located ? `✓ ${esc(s.name)} located in ${R.region(s.region).name}. Plan a raid!` : s.clues.length < 2 ? 'Record at least 2 clues, then tap a region to send a scout flyover.' : `Tap the region you believe is the base. ${nav2 ? `Nav highlights ${cand.length} candidate(s).` : 'Upgrade Nav & Comms to Lv 2 to highlight candidates.'} Wrong guesses raise alert.`}</p>
+    <text x="${g.x}" y="${g.y - 6}" text-anchor="middle" class="rn">${g.name}</text><text x="${g.x}" y="${g.y + 9}" text-anchor="middle" class="rm">${s.clues.length ? `${match}/${s.clues.length} clues match` : ''}</text>${pinned ? `<text x="${g.x}" y="${g.y + 24}" text-anchor="middle" class="pin">📍 TARGET</text>` : ''}</g>`; }).join('')}
+  ${R.STATIONS.map(st => { const used = (s.bearings || []).some(b => b.st === st.id); return `<g class="reg" data-a="bearing" data-x="${st.id}"><polygon points="${st.x},${st.y - 7} ${st.x - 7},${st.y + 6} ${st.x + 7},${st.y + 6}" fill="${used ? '#ff5a4a' : '#ffe04a'}" stroke="#10202c" stroke-width="1.5"/></g>`; }).join('')}
+  ${(s.bearings || []).map(b => { const st = R.STATIONS.find(q => q.id === b.st); return `<line x1="${st.x}" y1="${st.y}" x2="${(st.x + Math.cos(b.ang) * 420).toFixed(1)}" y2="${(st.y + Math.sin(b.ang) * 420).toFixed(1)}" stroke="#ff5a4a" stroke-width="2" stroke-dasharray="6 4" opacity=".9" pointer-events="none"/>`; }).join('')}</svg>
+  <p class="dim">${s.located ? `✓ ${esc(s.name)} located in ${R.region(s.region).name}. Plan a raid!` : s.clues.length + (s.bearings || []).length < 3 ? 'Tap the yellow relay triangles to take bearings, and decode clues on the Signals tab. You need 3 pieces of evidence in total.' : `Where the red bearing lines cross and clues match, tap that region. ${nav2 ? `Nav highlights ${cand.length} candidate(s).` : 'Upgrade Nav & Comms to Lv 2 to highlight candidates.'} Wrong guesses raise alert.`}</p>
   <h3>Landmark atlas</h3><div class="atlas">${R.REGIONS.map(g => `<div><b>${g.name}</b><small>${g.marks.map(k => M[k]).join(' · ')}</small></div>`).join('')}</div>`;
 }
 function blob(g) { const pts = []; for (let i = 0; i < 9; i++) { const a = i / 9 * Math.PI * 2, r = 42 + Math.sin(i * 2.3 + g.x) * 8; pts.push([g.x + Math.cos(a) * r * 1.15, g.y + Math.sin(a) * r * 0.8]); } return 'M' + pts.map(p => p.map(n => n.toFixed(1)).join(',')).join('L') + 'Z'; }
@@ -498,7 +488,7 @@ function tabRaid() {
   if (!plan.crafts.length) S.fleet.filter(f => f.hp > 0).slice(0, R.launchSlots(S)).forEach(f => plan.crafts.push(f.id));
   const s = targetOf(plan.target), cap = plan.crafts.reduce((a, id) => a + R.craftCargo(S.fleet.find(f => f.id === id)), 0);
   return `<h2>Raid Planning</h2>
-  ${!located.length ? '<div class="card"><b>No targets yet.</b><small>Watch streams → record ≥2 landmark clues → pin the region on the Map.</small><button data-a="tab" data-x="streams">Go to Streams</button></div>' : `
+  ${!located.length ? '<div class="card"><b>No targets yet.</b><small>Decode signal clues → take relay bearings → pin the region on the Map.</small><button data-a="tab" data-x="signals">Go to Signals</button></div>' : `
   <h3>1 · Target</h3><div class="chips">${located.map(x => `<button class="chipbtn ${x.id === plan.target ? 'sel' : ''}" data-a="target" data-x="${x.id}">${x.contract ? '📜 ' : ''}${esc(x.name)}</button>`).join('')}</div>
   <div class="card">${s.contract ? `<b>📜 Contract: ${esc(s.name)}</b><small>${esc(s.desc)}</small><div class="kv"><span>Reward</span><b>${s.coins}🪙 + scrap</b></div>` : ''}<div class="kv"><span>Location</span><b>${R.region(s.region).name}</b></div><div class="kv"><span>Defences</span><b>Lv ${s.def} · ${Math.min(10, s.def * 2)} turrets${s.def > 1 ? ` · ${s.def - 1} searchlight${s.def > 2 ? 's' : ''}` : ''}${s.def > 2 ? ` · ${s.def - 2} drone${s.def > 3 ? 's' : ''}` : ''}</b></div>
     <div class="kv"><span>Loot</span><b>${s.contract ? `${s.crates} salvage crates` : `${s.crates} crates × ~${s.value}🪙`}</b></div>${S.upg.nav >= 2 && !s.contract ? `<div class="kv"><span>Alert</span><b>${['Calm', 'Wary', 'Suspicious', 'Paranoid'][s.alert]}</b></div>` : ''}</div>
@@ -509,7 +499,7 @@ function tabRaid() {
   <p class="dim">${{ stealth: 'Stealth: −30% turret detection, −35% alarm gain.', distraction: 'Distraction: half the turrets look away for the first 20 seconds.', assault: 'Assault: turrets start damaged and fire faster; loot −10% (smashed crates).' }[plan.approach]}</p>
   <button class="primary big" data-a="launch" ${plan.crafts.length ? '' : 'disabled'}>🚀 LAUNCH FLEET</button>`}`;
 }
-const TABFN = { inside: tabInside, build: tabBuild, base: tabBase, hangar: tabHangar, streams: tabStreams, map: tabMap, crew: tabCrew, raid: tabRaid };
+const TABFN = { inside: tabInside, build: tabBuild, base: tabBase, hangar: tabHangar, signals: tabSignals, map: tabMap, crew: tabCrew, raid: tabRaid };
 function renderUI() {
   $('#stats').innerHTML = `<span>🪙 <b>${S.coins}</b></span><span>★ <b>${S.rep}</b> rep</span><span>Day <b>${S.day}</b></span><span>Hull <b>${S.baseHp}/${R.baseMax(S)}</b></span><span>Shield <b>${S.shield}/${R.shieldMax(S)}</b></span><span>⚙ <b>${S.scrap}</b> scrap</span>`;
   const [obj, otab] = objective(); $('#obj').innerHTML = `<span>NEXT</span> ${esc(obj)}`; $('#obj').dataset.x = otab;
@@ -520,7 +510,7 @@ function renderUI() {
 }
 
 const ACTIONS = {
-  tab: x => { tab = x; $('#tab').scrollTop = 0; if (mode === 'stream') watching = null;
+  tab: x => { tab = x; $('#tab').scrollTop = 0; if (mode === 'signal') sig = null;
     if (x === 'inside') setMode('interior'); else if (x === 'build') setMode('build'); else if (mode !== 'base') setMode('base'); },
   room: x => { room = x; rebuildInner(true); },
   ms: x => { const [k, v] = x.split(':'); return R.setMship(S, k, k === 'hull' ? v : +v); },
@@ -532,8 +522,9 @@ const ACTIONS = {
   decor: x => { const [i, k] = x.split(':'); return R.placeDecor(S, room, +i, k || null); },
   upg: x => R.buyUpgrade(S, x), repairBase: () => R.repairBase(S), buyCraft: x => R.buyCraft(S, x),
   craftUp: x => R.upgradeCraft(S, x), repair: x => R.repairCraft(S, x), recruit: x => R.recruit(S, x), train: x => R.train(S, x),
-  watch: x => { watch(x); }, leave: () => { watching = null; setMode('base'); },
-  mapSel: x => { mapSel = x; },
+  tune: x => { tune(x); }, leave: () => { sig = null; setMode('base'); },
+  bearing: x => R.takeBearing(S, mapSel, x),
+  mapSel: x => { mapSel = x; if (tab === 'signals') tab = 'map'; },
   pin: x => { const err = R.pinRegion(S, mapSel, x); if (!err) { toast('Target located! Plan your raid.'); plan.target = mapSel; } return err; },
   target: x => { plan.target = x; },
   approach: x => { plan.approach = x; },
@@ -541,7 +532,7 @@ const ACTIONS = {
   contract: x => { plan.target = 'c:' + x; tab = 'raid'; },
   helm: () => startHelm(),
   dock: () => stopHelm(),
-  rest: () => { S.day++; S.shield = R.shieldMax(S); S.streamers.forEach(x => { if (x.crates < x.maxCrates) x.crates++; x.alert = Math.max(0, x.alert - 1); }); S.fleet.forEach(f => { if (f.hp > 0) f.hp = Math.min(R.craftMax(f), f.hp + 10 + 5 * S.upg.workshop); }); R.log(S, `Day ${S.day}: the crew rested. Streamers restocked their vaults.`); },
+  rest: () => { S.day++; S.shield = R.shieldMax(S); S.streamers.forEach(x => { if (x.crates < x.maxCrates) x.crates++; x.alert = Math.max(0, x.alert - 1); }); S.fleet.forEach(f => { if (f.hp > 0) f.hp = Math.min(R.craftMax(f), f.hp + 10 + 5 * S.upg.workshop); }); R.log(S, `Day ${S.day}: the crew rested. Rival crews restocked their vaults.`); },
   closeModal: () => { $('#modal').className = 'hide'; },
   abort: () => endRaid(false, 'Raid aborted — fleet retreated'),
   home: () => { $('#modal').className = 'hide'; setMode('base'); tab = 'hangar'; },
@@ -569,15 +560,15 @@ document.addEventListener('change', e => {
 const sndBtn = $('#snd'); const sndLbl = () => sndBtn.textContent = soundOn ? '🔊' : '🔇'; sndLbl();
 sndBtn.onclick = () => { soundOn = !soundOn; try { localStorage.setItem('bw-sound', soundOn ? '1' : '0'); } catch (e) { /* */ } sndLbl(); sfx('click'); };
 const HELP = `<h2 class="ok">HOW TO PLAY</h2><ol class="help">
-  <li><b>Streams</b> — watch a fictional AI streamer and click landmarks in the background to record clues.</li>
-  <li><b>Map</b> — compare clues with the landmark atlas and tap the region where their base must be.</li>
+  <li><b>Signals</b> — intercept a rival crew's radio. Tune the dial until the waveform is clean and hold it to decode landmark clues.</li>
+  <li><b>Map</b> — tap relay stations to take compass bearings on the signal. Where bearings cross and clues match, tap the region to pin their base.</li>
   <li><b>Raid</b> — pick craft, crew and an approach, then launch your fleet from the mothership.</li>
   <li><b>Fly</b> — WASD / joystick. <b>SPACE</b> up, <b>SHIFT</b> down. Fly low and hold <b>E</b> over a glowing crate to pick it up. Avoid turrets, searchlights and drones. Fly into the <b style="color:#7dffb0">green ring</b> and press <b>R</b> to dock.</li>
   <li><b>Upgrade</b> — spend loot on your base, fleet and crew. Bigger targets fight back harder.</li></ol>
-  <p class="dim">Streamers, streams and chat are simulated locally. Progress saves on this device.</p><button class="primary" data-a="closeModal">Let's raid</button>`;
+  <p class="dim">Rival crews, signals and chatter are simulated locally. Progress saves on this device.</p><button class="primary" data-a="closeModal">Let's raid</button>`;
 $('#help').onclick = () => showModal(HELP);
 try { if (!localStorage.getItem('bw-helped')) { localStorage.setItem('bw-helped', '1'); setTimeout(() => showModal(HELP), 400); } } catch (e) { /* */ }
-$('#reset').onclick = () => { if (confirm('Reset all BLOCKWARS AI progress on this device?')) { S = R.newState(); R.log(S, 'New season started.', 'good'); Object.keys(streams).forEach(k => delete streams[k]); plan.crafts = []; plan.target = null; save(); rebuildBase(true); renderUI(); } };
+$('#reset').onclick = () => { if (confirm('Reset all Air Raiders progress on this device?')) { S = R.newState(); R.log(S, 'New season started.', 'good'); plan.crafts = []; plan.target = null; save(); rebuildBase(true); renderUI(); } };
 
 // stream clicking
 const ray = new THREE.Raycaster(), ptr = new THREE.Vector2(); let downAt = null;
@@ -589,21 +580,8 @@ canvas.addEventListener('pointerup', e => {
     if (o) { tab = 'hangar'; renderUI(); toast(`${CT[S.fleet.find(f => f.id === o.userData.craftId).type].name} selected in the Hangar`); }
     return;
   }
-  if (mode !== 'stream' || !downAt || Math.hypot(e.clientX - downAt[0], e.clientY - downAt[1]) > 8) return;
-  const b = canvas.getBoundingClientRect(); ptr.set((e.clientX - b.left) / b.width * 2 - 1, -(e.clientY - b.top) / b.height * 2 + 1);
-  ray.setFromCamera(ptr, watching.st.cam);
-  const hit = ray.intersectObjects(watching.st.clickables, true)[0]; if (!hit) return;
-  let o = hit.object; while (o && !o.userData.mark && !o.userData.decoy) o = o.parent;
-  if (!o) return;
-  if (o.userData.decoy) { toast('Nothing distinctive — could be anywhere.'); return; }
-  if (R.recordClue(S, watching.s.id, o.userData.mark)) { toast(`Clue recorded: ${M[o.userData.mark]}`); sfx('clue'); save(); renderStreamUI(); renderUI(); } else toast(`Already recorded: ${M[o.userData.mark]}`);
 });
-canvas.addEventListener('pointermove', e => {
-  if (mode !== 'stream') { canvas.style.cursor = ''; return; }
-  const b = canvas.getBoundingClientRect(); ptr.set((e.clientX - b.left) / b.width * 2 - 1, -(e.clientY - b.top) / b.height * 2 + 1);
-  ray.setFromCamera(ptr, watching.st.cam); canvas.style.cursor = ray.intersectObjects(watching.st.clickables, true).length ? 'zoom-in' : 'default';
-});
-addEventListener('keydown', e => { if (e.code === 'Escape') { if (!$('#modal').classList.contains('hide') && mode !== 'raid') $('#modal').className = 'hide'; else if (mode === 'stream') act('leave'); else if (mode === 'helm') act('dock'); else if (mode === 'interior' || mode === 'build') act('tab', mode === 'build' ? 'hangar' : 'base'); } if (mode !== 'raid' && mode !== 'helm') return; keys[e.code] = true; if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) e.preventDefault(); });
+addEventListener('keydown', e => { if (e.code === 'Escape') { if (!$('#modal').classList.contains('hide') && mode !== 'raid') $('#modal').className = 'hide'; else if (mode === 'signal') act('leave'); else if (mode === 'helm') act('dock'); else if (mode === 'interior' || mode === 'build') act('tab', mode === 'build' ? 'hangar' : 'base'); } if (mode !== 'raid' && mode !== 'helm' && mode !== 'signal') return; keys[e.code] = true; if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) e.preventDefault(); });
 addEventListener('keyup', e => { keys[e.code] = false; });
 addEventListener('blur', () => Object.keys(keys).forEach(k => keys[k] = false));
 
@@ -623,15 +601,11 @@ canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); toast('Gr
 function frame() {
   const dt = Math.min(clock.getDelta(), 0.1); T += dt; perf(dt);
   if (mode === 'base' || mode === 'helm') { if (mode === 'helm') { const y = baseGroup.position.y; baseGroup.userData.update(T, dt); baseGroup.position.y = y; updHelm(dt); } else { controls.update(); baseGroup.userData.update(T, dt); } base.scene.userData.update(T, dt); }
-  else if (mode === 'stream') {
-    const { s, st } = watching; placeStreamCam(st, s, T); st.scene.userData.update(T, dt); st.avatar.userData.anim(T); st.avatar.rotation.y = Math.sin(T * 0.4) * 2;
-    st.sparks.forEach((x, i) => { x.position.y += Math.sin(T * 3 + i) * 0.02; x.rotation.y += dt * 2; });
-    chatTimer += dt; if (chatTimer > 2.6) { chatTimer = 0; watching.chat.push(chatLine(s)); renderStreamUI(); }
-  } else if (mode === 'raid') updRaid(dt);
+  else if (mode === 'signal') { controls.update(); baseGroup.userData.update(T, dt); base.scene.userData.update(T, dt); updSignal(dt);  } else if (mode === 'raid') updRaid(dt);
   else if ((mode === 'interior' || mode === 'build') && inner) { icontrols.update(); inner.userData.update(T, dt); }
   const c = cur(); V.animateTagged(c.scene, T, dt);
   renderer.render(c.scene, c.cam);
   requestAnimationFrame(frame);
 }
 resize(); renderUI(); requestAnimationFrame(frame);
-window.__bw = { get S() { return S; }, act, plan, get raid() { return raid; }, get mode() { return mode; }, keys };
+window.__bw = { get S() { return S; }, act, plan, get raid() { return raid; }, get mode() { return mode; }, get sig() { return sig; }, keys };
